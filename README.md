@@ -70,6 +70,8 @@ skaters come out.
 - `css/styles.css` — all styling (palette tokens in `:root`)
 - `js/city.js` — the living city: seeded generation, growth, weather,
   time of day, calendar, ambient life, bulletin wire
+- `js/isocity.js` — the 1958 town seen from above: streets, buildings,
+  cars, people (see "The town from above")
 - `js/municitron.js` — console logic (knobs, lever, gauge, transmit, coin,
   machine personality)
 - `js/postcard.js` — composes and downloads the postcard PNG (and pastes
@@ -201,6 +203,51 @@ and the rail is real 1958 hardware, not labelled keys:
   whistle and civic chimes ducking the clatter to ring out over it.
   Faint underneath runs the MUNICITRON BROADCAST SERVICE: occasional
   generative celesta phrases in a seasonal pentatonic mode
+
+## The town from above
+
+1958 is drawn from a raised corner angle, as a flat illustrated town:
+streets with working traffic lights, about thirty kinds of building and park,
+and drivers, walkers, dogs and shoppers going about their day. The
+other ages keep the side-on poster described below.
+
+`js/city.js` still runs everything — growth, census, dials, weather,
+events — and hands `js/isocity.js` the state to draw each frame. The
+street plan comes from the seed, so the same seed is always the same
+town, and lots fill in the order the simulation builds them. Buildings
+are painted once per light and kept as sheets; only what moves is
+drawn live. If `js/isocity.js` is missing or fails, 1958 falls back to
+the side-on view.
+
+## The poster
+
+The city is drawn as a cut-paper travel poster: flat shapes, no
+gradients. The sky is a set of stepped rings rising off the horizon
+behind an oversized sun or moon. Two ranks of distant towers take the
+colour of the air, then the back row, then the front lots, then a
+parade of shops, street trees and pavement. The side-on 1958 towers
+wear five kinds of wall (curtain grid, ribbon windows, fins, coloured panels,
+balconies); the other ages keep their own architecture. All of this is
+in "the poster", "facades" and "Main Street" in `js/city.js`. It has its
+own rng stream, so a seed keeps its lots, census and landmarks. The
+layers that only change with the light are painted once to offscreen
+sheets.
+
+## Motion
+
+The poster stays flat; the movement is a 1958 animated title sequence.
+Everything has weight, overshoots a little and settles. The town opens
+like a pop-up book. Tower cranes swing each storey in and set it down;
+the wrecking ball takes three swings before the walls drop into a
+rolling dust cloud. The sun and moon travel one continuous arc, so the
+TIME dial makes the sun set and the moon rise. A WEATHER change arrives
+on a gust that leans the skyline and lowers a scalloped storm deck.
+Trains brake into a platform, cars squat and dive, umbrellas pop open
+in the rain, and the skyline dances to the park concert. The easing,
+the spring and the choreography sit in the "motion kit" and
+"choreography" sections of `js/city.js`, on their own rng stream so a
+seed still draws the same city. `prefers-reduced-motion` gets the
+finished scene, standing still.
 
 ## Atmosphere
 

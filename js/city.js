@@ -92,7 +92,11 @@
   var TRAIN_SPEED     = 230;                // logical px/s
   var LANDMARK_RISE   = 5;                  // s for a commissioned landmark to reveal
   var SPAWN_INTERVAL  = [Infinity, 5.0, 1.3]; // s between new builds, per lever
-  var RISE_DURATION   = 2.6;                // s for a building to top out
+  var RISE_DURATION   = 3.4;                // s for a building to top out
+  var DEMO_DURATION   = 2.6;                // s for the ball to swing and the lot to fall
+  var CRANE_RIG       = 0.55;               // s for a tower crane to telescope up
+  var FLOOR_LANDS     = 0.7;                // fraction of a floor's beat when it touches down
+  var DEMO_FALLS      = 0.46;               // fraction of a demolition before the walls go
   var DENSITY         = 0.06;               // town numbers, not metropolis numbers
   var AMBIENT_RATE    = [0, 2, 9];          // people/s — register never settles
   var POP_MAX         = 999999;             // census register is 6 drums
@@ -108,11 +112,11 @@
 
   var TIMES = [
     { sky: '#0F1230', lit: 0.62, star: 1.0,  cel: { kind: 'moon', x: 430,  y: 170, r: 38, color: CREAM_HI } },
-    { sky: '#F4995F', lit: 0.35, star: 0.05, cel: { kind: 'sun',  x: 300,  y: 400, r: 56, color: ORANGE   } },
+    { sky: '#F4995F', lit: 0.35, star: 0.05, cel: { kind: 'sun',  x: 300,  y: 262, r: 50, color: ORANGE   } },
     { sky: '#F0CBA0', lit: 0.45, star: 0.0,  cel: { kind: 'sun',  x: 460,  y: 210, r: 46, color: BRASS    } },
     { sky: '#F6DEC0', lit: 0.28, star: 0.0,  cel: { kind: 'sun',  x: 800,  y: 120, r: 46, color: BRASS    } },
     { sky: '#F2C592', lit: 0.40, star: 0.0,  cel: { kind: 'sun',  x: 1150, y: 210, r: 46, color: BRASS    } },
-    { sky: '#6E3F66', lit: 0.75, star: 0.2,  cel: { kind: 'sun',  x: 1300, y: 400, r: 40, color: BRASS    } },
+    { sky: '#6E3F66', lit: 0.75, star: 0.2,  cel: { kind: 'sun',  x: 1110, y: 258, r: 54, color: BRASS    } },
     { sky: '#3A2E6E', lit: 0.95, star: 0.6,  cel: { kind: 'moon', x: 1240, y: 210, r: 38, color: CREAM_HI } },
     { sky: '#141636', lit: 0.92, star: 1.0,  cel: { kind: 'moon', x: 800,  y: 140, r: 38, color: CREAM_HI } }
   ];
@@ -151,6 +155,34 @@
   function easeOutCubic(p) {
     var q = 1 - p;
     return 1 - q * q * q;
+  }
+
+  /* ---------------- the motion kit ------------------------------------- */
+  /* The poster stays flat; the MOVEMENT is a 1958 animated title
+     sequence — things anticipate, overshoot and settle. A handful of
+     eases and one damped spring drive all of it. */
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  function easeInOut(p) { p = clamp01(p); return p * p * (3 - 2 * p); }
+
+  function easeOutBack(p) {                       // arrives, overshoots, settles
+    var q = clamp01(p) - 1;
+    return 1 + 2.5 * q * q * q + 1.5 * q * q;
+  }
+
+  // one step of a damped spring {x, v} toward goal; sub-stepped so a
+  // dropped frame can never blow it up
+  function spring(o, goal, k, c, dt) {
+    var n = Math.max(1, Math.ceil(dt * 60)), h = dt / n;
+    while (n--) {
+      o.v += ((goal - o.x) * k - o.v * c) * h;
+      o.x += o.v * h;
+    }
+  }
+
+  function moveTo(v, goal, step) {                // linear approach, clamped
+    return v + Math.max(-step, Math.min(step, goal - v));
   }
 
   var i;
@@ -628,6 +660,9 @@
   var buildQueue = plan.queue.slice();
   var denseQueue = plan.densify.slice();
 
+  // the order the crews will work in, kept whole for the view from above
+  var isoOrder = plan.queue.slice();
+
   for (var k = 0; k < INITIAL_BUILT && buildQueue.length; k++) {
     buildQueue.shift().progress = 1;
   }
@@ -674,13 +709,23 @@
   for (i = 0; i < allBuildings.length; i++) {
     var sb = allBuildings[i];
     sb.baseH = sb.h;
+    sb.front = i < city.length;                   // only the front row gets cranes
+    sb.sq = { x: 0, v: 0 };                       // squash (-) and stretch (+)
+    sb.sk = { x: 0, v: 0 };                       // sway: lean of the roofline
+    sb.crane = 0;                                 // 0 folded away → 1 rigged
+    sb.craneH = 0;
+    sb.born = -99;                                // effT when it last topped out
+    sb.pulse = 0; sb.pulseA = 0;                  // a skyline wave on its way
     for (var wj = 0; wj < sb.windows.length; wj++) sb.windows[wj].baseY = sb.windows[wj].y;
     if (sb.next) {
       sb.next.baseH = sb.next.h;
       for (wj = 0; wj < sb.next.windows.length; wj++) sb.next.windows[wj].baseY = sb.next.windows[wj].y;
     }
   }
-  for (i = 0; i < landmarks.length; i++) landmarks[i].baseH = landmarks[i].h;
+  for (i = 0; i < landmarks.length; i++) {
+    landmarks[i].baseH = landmarks[i].h;
+    landmarks[i].sq = { x: 0, v: 0 };
+  }
   if (hill) hill.baseH = hill.h;
   if (tower) tower.baseH = tower.h;
 
@@ -730,6 +775,39 @@
     settleLowCelestial(TIMES[5].cel);
   }
   settleSky();
+
+  // the sky runs on one continuous dial position, so the sun really sets
+  // and the moon really rises: each body rides a smooth track through its
+  // eight stations, and waits below the street when it's off duty
+  var skyP = { x: 2, v: 0, goal: 2 };             // unwrapped; station = x mod 8
+  var SUN_TRACK = [
+    function () { return { x: 150, y: GROUND_Y + 150, r: 60, rgb: TIMES[1].cel.rgb }; },
+    1, 2, 3, 4, 5,
+    function () { return { x: 1400, y: GROUND_Y + 210, r: 44, rgb: TIMES[1].cel.rgb }; }
+  ];
+  var MOON_TRACK = [
+    function () { return { x: 1470, y: GROUND_Y + 230, r: 46, rgb: TIMES[6].cel.rgb }; },
+    6, 7, 0,
+    function () { return { x: 170, y: GROUND_Y + 170, r: 44, rgb: TIMES[6].cel.rgb }; }
+  ];
+
+  function trackAt(track, u) {                    // Catmull-Rom through the stations
+    if (u <= 0 || u >= track.length - 1) return null;
+    var k = Math.floor(u), t = u - k, K = [], j;
+    for (j = -1; j < 3; j++) {
+      var st = track[Math.max(0, Math.min(track.length - 1, k + j))];
+      K.push(typeof st === 'function' ? st() : TIMES[st].cel);
+    }
+    function cr(a, b, c, d) {
+      return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    }
+    return {
+      x: cr(K[0].x, K[1].x, K[2].x, K[3].x),
+      y: cr(K[0].y, K[1].y, K[2].y, K[3].y),
+      r: K[1].r + (K[2].r - K[1].r) * t,
+      color: rgbStr(mixRgb(K[1].rgb, K[2].rgb, t))
+    };
+  }
 
   function onViewportChange() {
     applyCityScale();
@@ -863,6 +941,20 @@
     });
   }
 
+  // three planes of weather: far drops fall behind the town, near ones
+  // are big, quick and few. Plane 0 is behind the buildings.
+  var PLANES = [
+    { n: 0.42, k: 0.72, w: 1.1, a: 0.55 },
+    { n: 0.42, k: 1.0,  w: 1.9, a: 0.9 },
+    { n: 0.16, k: 1.7,  w: 3.0, a: 0.75 }
+  ];
+  function planeOf(i, n) { return i < n * 0.42 ? 0 : i < n * 0.84 ? 1 : 2; }
+  var splashes = [];
+  var splashTimer = 0;
+  function splash(x, y, k) {
+    if (splashes.length < 70) splashes.push({ x: x, y: y, k: k, t: 0 });
+  }
+
   var snow = [];
   for (i = 0; i < 90; i++) {
     snow.push({
@@ -900,6 +992,30 @@
     });
   }
 
+  // five more from the motion stream, then sort far to near: small clouds
+  // are distant, pale and slow; big ones are close and quick
+  var cloudRng = mulberry32(seed ^ 0x5BD1E995);
+  for (i = 0; i < 5; i++) {
+    var twin = clouds[i], small = i < 3;
+    clouds.push({
+      x: cloudRng() * VIEW_W,
+      fy: small ? 0.2 + cloudRng() * 0.4 : 0.12 + cloudRng() * 0.1,
+      v: 5 + cloudRng() * 6,
+      s: small ? 0.45 + cloudRng() * 0.25 : 1.9 + cloudRng() * 0.5,
+      lobes: twin.lobes
+    });
+  }
+  for (i = 0; i < 110; i++) {                     // a proper downpour
+    rain.push({ x: cloudRng() * VIEW_W, y: cloudRng() * GROUND_Y,
+                l: 14 + cloudRng() * 12, v: 620 + cloudRng() * 320 });
+  }
+  clouds.sort(function (a, b) { return a.s - b.s; });
+  for (i = 0; i < clouds.length; i++) {
+    var endLobe = clouds[i].lobes[clouds[i].lobes.length - 1];
+    clouds[i].wide = (endLobe.dx + endLobe.r) * clouds[i].s;
+    clouds[i].ph = i * 1.9;
+  }
+
   var AURORA_RIBBONS = [
     { base: 128, amp: 34, th: 48, f: 0.0052, sp: 1.0,  color: '63,224,216',  a: 0.5  },
     { base: 178, amp: 38, th: 42, f: 0.0043, sp: 0.7,  color: '255,90,150',  a: 0.4  },
@@ -919,7 +1035,22 @@
 
   var rng6 = mulberry32(seed ^ 0x27D4EB2F);
 
-  var monorail = { x: 0, dir: 1, active: false, timer: 5 + rng4() * 8 };
+  var monorail = { x: 0, dir: 1, active: false, timer: 5 + rng4() * 8,
+                   vel: 0, served: true, dwell: 0, lean: { x: 0, v: 0 } };
+  // the platform hangs midway between two pylons, in whichever bay keeps
+  // it clearest of the mast and the landmark sites
+  var STATION = (function () {
+    var best = 220, room = -1;
+    for (var bay = 220; bay < VIEW_W - 100; bay += 260) {
+      if (bay < LAND_L + 100 || bay > LAND_R - 100) continue;
+      var clear = Math.min(tower ? Math.abs(tower.x - bay) : 999, Math.abs(welcome.x - bay) + 40);
+      for (var l = 0; l < landmarks.length; l++) clear = Math.min(clear, Math.abs(landmarks[l].x - bay));
+      if (clear > room) { room = clear; best = bay; }
+    }
+    return best;
+  })();
+  var TRAIN_BRAKE = 95;
+  var waiting = 3;                                // passengers on the platform
   var sputnik = { p: 0, active: false, timer: 18 + rng4() * 30 };
   var airship = { x: 0, y: 0, dir: 1, active: false, timer: 45 + rng4() * 80 };
   var ferry = { x: 0, dir: 1, active: false, timer: 16 + rng4() * 30 };
@@ -957,7 +1088,8 @@
       x: 0,
       dir: 1,
       v: 60 + rng4() * 55,
-      len: 22 + rng4() * 10
+      len: 22 + rng4() * 10,
+      vel: 0, wait: 0, stop: null, pitch: { x: 0, v: 0 }
     });
   }
 
@@ -1068,7 +1200,7 @@
         ph: rng6() * 6.283
       });
     }
-    birds.push({ x: x, y: y, dir: dir, v: 90 + rng6() * 40, members: members });
+    birds.push({ x: x, y: y, dir: dir, v: 90 + rng6() * 40, members: members, born: effT });
   }
 
   function launchRegatta() {
@@ -1104,20 +1236,132 @@
     recordFirst('object', 'FIRST UNEXPLAINED OBJECT LOGGED');
   });
 
-  // demolition dust: flat cream puffs shaken loose by the wrecking crews
+  // demolition dust: flat cream puffs shaken loose by the wrecking crews,
+  // rolling outward along the street when a whole lot comes down
   var dust = [];
-  var DUST_MAX = 80;
+  var DUST_MAX = 170;
 
-  function puffDust(x, y) {
-    if (dust.length >= DUST_MAX) return;
+  function puffDust(x, y, vx, big) {
+    if (dust.length >= DUST_MAX || reducedMotion.matches) return;
     dust.push({
       x: x,
       y: y,
-      r: 4 + rng6() * 6,
-      vy: -(14 + rng6() * 20),
-      vr: 9 + rng6() * 7,
-      life: 0
+      r: (big ? 7 : 3) + rng8() * (big ? 9 : 4),
+      vx: vx || 0,
+      vy: -(big ? 8 + rng8() * 26 : 10 + rng8() * 16),
+      vr: big ? 15 + rng8() * 12 : 8 + rng8() * 6,
+      life: 0,
+      max: big ? 1.1 + rng8() * 0.8 : 0.5 + rng8() * 0.4
     });
+  }
+
+  /* ---------------- choreography (eighth rng stream) -------------------- */
+  /* Purely cosmetic motion state on a stream of its own, so nothing here
+     can perturb the city, the weather or the civic schedules. */
+
+  var rng8 = mulberry32(seed ^ 0x1B873593);
+
+  // the opening titles: the town stands up out of the page like a pop-up
+  // book. Armed by the first live frame only, so a throttled or captured
+  // load still gets the finished city.
+  var INTRO = 2.7;
+  var introT = INTRO;
+
+  function introGrow(x, lag) {
+    if (introT >= INTRO) return 1;
+    return easeOutBack((introT - lag - (x / VIEW_W) * 1.05) / 0.75);
+  }
+
+  var dusk = 9;                                   // seconds since the time dial turned
+  var shake = 0;                                  // thunder, rubble, lift-off
+  var windKick = 0;                               // the gust a WEATHER change blows in
+  var pops = [];                                  // little starbursts of civic pride
+  var danceT = 0;                                 // the skyline keeps time with the band
+  var BEAT = 0.46;
+
+  function pop(x, y, r) {
+    if (pops.length < 14 && !reducedMotion.matches) pops.push({ x: x, y: y, r: r || 26, t: 0 });
+  }
+
+  // a nudge measured in roofline pixels, so towers and shopfronts bounce
+  // by the same amount instead of the same percentage
+  function nudge(b, px) { b.sq.v += px * 15 / Math.max(60, b.h); }
+
+  // a bounce that runs along the street from (or toward) somewhere
+  function skylineWave(px, secs, fromX) {
+    if (reducedMotion.matches) return;
+    for (var i = 0; i < allBuildings.length; i++) {
+      var b = allBuildings[i];
+      if (b.progress !== 1) continue;
+      b.pulse = 0.01 + secs * Math.abs(b.x + b.w / 2 - fromX) / VIEW_W;
+      b.pulseA = px;
+    }
+  }
+
+  function floorsOf(b) { return Math.max(3, Math.min(8, Math.round((b.baseH || b.h) / 46))); }
+
+  // how much of the building is standing right now, in whole floors
+  function builtHeight(b) {
+    if (b.progress >= 1) return b.h;
+    if (b.demolishing) {
+      var c = clamp01((1 - b.progress - DEMO_FALLS) / (1 - DEMO_FALLS));
+      return b.h * (1 - c * c);
+    }
+    var n = floorsOf(b);
+    return b.h * Math.floor(b.progress * n) / n;
+  }
+
+  function craneSide(b) {                         // deterministic per lot
+    if (b.x - 10 < 14) return 1;
+    if (b.x + b.w + 10 > VIEW_W - 14) return -1;
+    return (Math.floor(b.x) % 2 === 0) ? -1 : 1;
+  }
+
+  // where the floor on the hook is: trolleyed in, swung level, dropped
+  function floorInFlight(b) {
+    var n = floorsOf(b), t = b.progress * n, k = Math.min(n - 1, Math.floor(t)), q = t - k;
+    var p = { k: k, q: q, n: n, h: b.h / n, dx: 0, rot: 0, lift: 0, grow: easeOutBack(q / 0.2) };
+    var trolley = easeInOut(q / 0.42);
+    var side = b.front ? craneSide(b) : 0;
+    p.dx = side * b.w * 0.5 * (1 - trolley);
+    p.rot = side * Math.sin(clamp01(q / 0.5) * Math.PI * 2) * 0.05;
+    var fall = clamp01((q - 0.42) / (FLOOR_LANDS - 0.42));
+    p.lift = 30 * (1 - fall * fall);
+    p.top = GROUND_Y - b.h * (k + 1) / n - p.lift;
+    return p;
+  }
+
+  // floors touch down with a thump; the last one gets a flourish
+  function riseBeats(b, was, now) {
+    var n = floorsOf(b), a = was * n - FLOOR_LANDS, z = now * n - FLOOR_LANDS;
+    if (Math.floor(z) > Math.floor(a) && z >= 0) {
+      nudge(b, -5);
+      if (b.front) {
+        var y = GROUND_Y - b.h * (Math.floor(z) + 1) / n + b.h / n;
+        puffDust(b.x - 2, y, -34); puffDust(b.x + b.w + 2, y, 34);
+      }
+    }
+    if (now >= 1) {
+      nudge(b, b.front ? 17 : 10);
+      b.born = effT;
+      if (b.front) pop(b.x + b.w / 2, GROUND_Y - b.h - 26, 30);
+    }
+  }
+
+  // three swings of the ball, then the walls go
+  function demoBeats(b, was, now) {
+    for (var s = 0; s < 3; s++) {
+      var at = DEMO_FALLS * (s * 2 + 1) / 5;
+      if (was < at && now >= at) {
+        b.sk.v += (s % 2 ? -1 : 1) * craneSide(b) * -0.55;
+        nudge(b, -4);
+        shake = Math.max(shake, 0.25);
+        for (var i = 0; i < 6; i++) {
+          puffDust(b.x + b.w * (0.3 + rng8() * 0.4), GROUND_Y - b.h + 6, (rng8() * 2 - 1) * 70);
+        }
+      }
+    }
+    if (was < DEMO_FALLS && now >= DEMO_FALLS) shake = Math.max(shake, 0.6);
   }
 
   /* ---------------- atmosphere: smoke, lightning, parallax ------------- */
@@ -1258,8 +1502,8 @@
     if (fw.show > 0) {
       fw.show -= dt;
       fw.launchTimer -= dt;
-      if (fw.launchTimer <= 0 && fw.shells.length < 6) {
-        fw.launchTimer = 0.35 + rng6() * 0.55;
+      if (fw.launchTimer <= 0 && fw.shells.length < 8) {
+        fw.launchTimer = 0.18 + rng6() * 0.42;
         fw.shells.push({
           x: 240 + rng6() * 1120,
           y: GROUND_Y,
@@ -1274,33 +1518,38 @@
       p = fw.shells[i];
       p.y += p.vy * dt;
       p.vy += 60 * dt;
+      p.x += Math.sin(p.y * 0.05) * 14 * dt;      // a shell corkscrews on its way up
       if (p.y <= p.burstY || p.vy > -50) {
-        var n = p.type === 1 ? 18 : 22 + Math.floor(rng6() * 8);
-        for (var s = 0; s < n && fw.sparks.length < 260; s++) {
-          var ang = (s / n) * Math.PI * 2 + (p.type === 1 ? 0 : rng6() * 0.25);
-          var spd = p.type === 1 ? 104 + rng6() * 8         // a crisp ring
-                  : p.type === 2 ? 50 + rng6() * 70         // willow droops
-                  : 60 + rng6() * 110;                      // chrysanthemum
+        // drag does the drawing: sparks leave fast, then hang and droop
+        var n = p.type === 1 ? 26 : p.type === 2 ? 24 : 34;
+        for (var s = 0; s < n && fw.sparks.length < 420; s++) {
+          var ang = (s / n) * Math.PI * 2 + (p.type === 1 ? 0 : (rng8() - 0.5) * 0.2);
+          var spd = p.type === 1 ? 330 : p.type === 2 ? 120 + rng8() * 150
+                  : s % 2 ? 330 + rng8() * 60 : 170 + rng8() * 60;
           fw.sparks.push({
             x: p.x, y: p.y,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            g: p.type === 2 ? 130 : p.type === 1 ? 30 : 70,
-            s: 1.2 + rng6() * 1.1,
+            vy: Math.sin(ang) * spd * (p.type === 1 ? 0.92 : 1),
+            g: p.type === 2 ? 95 : 48,
+            drag: p.type === 2 ? 1.9 : 2.7,
+            tail: p.type === 2 ? 0.36 : 0.17,
+            s: 2.3 + rng8() * 1.2,
             life: 0,
-            max: p.type === 2 ? 1.6 + rng6() * 0.6 : 1.0 + rng6() * 0.5,
-            color: p.type === 2 ? BRASS : p.color
+            crackle: p.type === 0 && s % 2 === 1,
+            max: p.type === 2 ? 1.9 + rng8() * 0.6 : 1.15 + rng8() * 0.4,
+            color: p.type === 2 ? BRASS : p.type === 0 && !(s % 2) ? CREAM_HI : p.color
           });
         }
-        if (fw.sparks.length < 260) {                       // the core flash
-          fw.sparks.push({ x: p.x, y: p.y, flash: true, life: 0, max: 0.16 });
-        }
+        fw.sparks.push({ x: p.x, y: p.y, flash: true, life: 0, max: 0.42, color: p.color });
         fw.shells.splice(i, 1);
       }
     }
     for (i = fw.sparks.length - 1; i >= 0; i--) {
       p = fw.sparks[i];
       if (!p.flash) {
+        var air = Math.exp(-p.drag * dt);
+        p.vx = (p.vx + gust * -6 * dt) * air;
+        p.vy *= air;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vy += p.g * dt;
@@ -1557,6 +1806,10 @@
   // snap straight to the target instead of crossfading from the default
   document.addEventListener('municitron:time', function (e) {
     timeTo = e.detail.index;
+    var turn = ((timeTo - skyP.goal) % 8 + 8) % 8;
+    skyP.goal += turn > 4 ? turn - 8 : turn;      // the short way round, forward on a tie
+    if (!lastTime || reducedMotion.matches) { skyP.x = skyP.goal; skyP.v = 0; }
+    dusk = 0;                                     // window lights follow in a sweep
     if (!lastTime) {
       for (var i = 0; i < 8; i++) timeLevel[i] = (i === timeTo) ? 1 : 0;
     }
@@ -1568,6 +1821,7 @@
       for (var i = 0; i < 4; i++) weatherLevel[i] = (i === weatherTo) ? 1 : 0;
     }
     if (weatherBooted) {
+      windKick = 1;                               // the front arrives on a gust
       postBulletin(WEATHER_NOTICES[weatherTo]);
       if (weatherTo === 2) recordFirst('snow', 'FIRST SNOWFALL WITNESSED');
       if (weatherTo === 3) recordFirst('aurora', 'FIRST AURORA WITNESSED');
@@ -1725,11 +1979,22 @@
       }
       for (i = 0; i < allBuildings.length; i++) {
         var b = allBuildings[i];
+        var busy = b.rising || b.demolishing;
+        if (b.front && (busy || b.crane > 0)) {   // the crane rigs up, serves, folds
+          b.crane = moveTo(b.crane, busy ? 1 : 0, dt / CRANE_RIG);
+          var reach = b.next ? Math.max(b.h, b.next.h) : b.h;
+          b.craneH = b.craneH ? b.craneH + (reach - b.craneH) * Math.min(1, dt * 5) : reach;
+          if (busy && b.crane < 1) continue;      // nobody lifts until it's up
+          if (!b.crane) b.craneH = 0;
+        }
+        var was = b.progress;
         if (b.demolishing) {
-          b.progress = Math.max(0, b.progress - dt / (RISE_DURATION * 0.6));
+          b.progress = Math.max(0, was - dt / DEMO_DURATION);
+          demoBeats(b, 1 - was, 1 - b.progress);
           if (b.progress === 0) { applyNext(b); b.demolishing = false; b.rising = true; }
         } else if (b.rising) {
-          b.progress = Math.min(1, b.progress + dt / RISE_DURATION);
+          b.progress = Math.min(1, was + dt / RISE_DURATION);
+          riseBeats(b, was, b.progress);
           if (b.progress === 1) b.rising = false;
         }
       }
@@ -1746,7 +2011,21 @@
 
       // monorail: departs on its own clock, alternating direction
       if (monorail.active) {
-        monorail.x += TRAIN_SPEED * dt * monorail.dir;
+        var toGo = (STATION - monorail.x - TRAIN_LEN / 2) * monorail.dir;
+        var wasVel = monorail.vel;
+        if (monorail.dwell > 0) {
+          monorail.dwell -= dt;
+          waiting = Math.min(waiting, Math.max(0, Math.ceil((monorail.dwell - 0.7) / 0.5)));
+        } else if (!monorail.served) {            // brake on a curve that ends at the mark
+          monorail.vel = Math.min(TRAIN_SPEED, Math.sqrt(2 * TRAIN_BRAKE * Math.max(0, toGo)));
+          if (toGo < 1.2) {
+            monorail.served = true;
+            monorail.vel = 0;
+            monorail.dwell = 2.9;
+          }
+        } else monorail.vel = Math.min(TRAIN_SPEED, monorail.vel + 78 * dt);
+        monorail.x += monorail.vel * dt * monorail.dir;
+        spring(monorail.lean, dt ? Math.max(-1, Math.min(1, (monorail.vel - wasVel) / dt / 90)) : 0, 60, 6, dt);
         if (monorail.x > VIEW_W + TRAIN_LEN + 40 || monorail.x < -TRAIN_LEN - 40) {
           monorail.active = false;
           monorail.dir = -monorail.dir;
@@ -1757,6 +2036,9 @@
         if (monorail.timer <= 0) {
           monorail.active = true;
           monorail.x = monorail.dir === 1 ? -TRAIN_LEN - 30 : VIEW_W + 30;
+          monorail.vel = TRAIN_SPEED;
+          monorail.served = false;
+          waiting = 2 + Math.floor(rng8() * 3);
           if (rng4() < 0.35) {
             postBulletin('MONORAIL DEPARTING — PLATFORM ' + (monorail.dir === 1 ? '1' : '2'));
           }
@@ -1795,7 +2077,7 @@
       for (i = 0; i < aircars.length; i++) {
         var ac = aircars[i];
         if (ac.active) {
-          ac.x += ac.v * dt * ac.dir;
+          ac.x += ac.v * (1 + 0.28 * Math.sin(effT * 0.6 + ac.lane * 1.7)) * dt * ac.dir;
           if (ac.x < -130 || ac.x > VIEW_W + 130) { ac.active = false; ac.timer = 5 + rng4() * 13; }
         } else if (acRun < 2) {
           ac.timer -= dt;
@@ -1971,7 +2253,27 @@
       for (i = 0; i < cars.length; i++) {
         p = cars[i];
         if (p.active) {
-          p.x += p.v * dt * p.dir;
+          var want = p.v;
+          if (p.wait > 0) { p.wait -= dt; want = 0; }
+          else if (p.stop != null) {              // pulling in at the kerb
+            var kerb = (p.stop - p.x) * p.dir;
+            if (kerb < 1) { p.stop = null; p.wait = 1.4 + rng8() * 2.2; want = 0; }
+            else want = Math.min(want, Math.sqrt(150 * kerb));
+          }
+          for (var o = 0; o < cars.length; o++) { // …and nobody drives through anybody
+            var lead = cars[o];
+            if (lead === p || !lead.active || lead.dir !== p.dir) continue;
+            var gap = (lead.x - p.x) * p.dir - (p.dir === 1 ? p.len : lead.len);
+            if (gap > -10 && gap < 46) want = Math.min(want, Math.max(0, lead.vel + (gap - 13) * 1.6));
+          }
+          var pull = Math.max(-170, Math.min(75, (want - p.vel) * 4));
+          if (pull > 60 && p.vel < 26 && dust.length < 120 && eraHas('smoke') && rng8() < dt * 20) {
+            dust.push({ x: p.dir === 1 ? p.x - 2 : p.x + p.len + 2, y: GROUND_Y - 3, r: 1.2,
+                        vx: -p.dir * 24, vy: -7, vr: 4.5, life: 0, max: 0.55 });
+          }
+          p.vel = Math.max(0, p.vel + pull * dt);
+          spring(p.pitch, -pull / 75, 130, 9, dt);
+          p.x += p.vel * dt * p.dir;
           if (p.x > CAR_R + 10 || p.x + p.len < CAR_L - 10) {
             p.active = false;
             p.timer = 1 + rng4() * 7;
@@ -1983,6 +2285,9 @@
             p.active = true;
             p.dir = rng4() < 0.5 ? -1 : 1;
             p.x = p.dir === 1 ? CAR_L - p.len : CAR_R;
+            p.vel = p.v;
+            p.wait = 0;
+            p.stop = rng8() < 0.55 ? LAND_L + 160 + rng8() * Math.max(10, LAND_R - LAND_L - 320) : null;
             runningCars++;
           }
         }
@@ -2066,8 +2371,10 @@
 
       // clouds drift; smoke rises from whichever stacks are drawing
       for (i = 0; i < clouds.length; i++) {
-        clouds[i].x += clouds[i].v * dt;
-        if (clouds[i].x > VIEW_W + 130) clouds[i].x = -130;
+        p = clouds[i];                            // the wind blows toward the west
+        p.x += (p.v * 0.5 - (gust + 0.35) * 13) * p.s * dt;
+        if (p.x > VIEW_W + 70) p.x = -p.wide - 60;
+        else if (p.x < -p.wide - 70) p.x = VIEW_W + 60;
       }
       smokeTimer -= dt;
       if (smokeTimer <= 0) {
@@ -2088,9 +2395,9 @@
       for (i = smoke.length - 1; i >= 0; i--) {
         p = smoke[i];
         p.life += dt;
-        p.x += p.vx * dt;
+        p.x += (p.vx - gust * 10 * clamp01(p.life) + Math.sin(effT * 1.4 + p.y * 0.06) * 6) * dt;
         p.y += p.vy * dt;
-        p.r += 1.8 * dt;
+        p.r += 2.6 * dt;
         if (p.life > p.max) smoke.splice(i, 1);
       }
 
@@ -2100,7 +2407,8 @@
         lightning.cool -= dt;
         if (lightning.cool <= 0) {
           lightning.cool = 9 + rng6() * 14;
-          lightning.t = 0.32;
+          lightning.t = 0.6;
+          shake = Math.max(shake, 0.7);
           lightning.pts = makeBolt();
           document.dispatchEvent(new CustomEvent('municitron:lightning'));
         }
@@ -2114,7 +2422,62 @@
       }
       parX += (parTarget - parX) * Math.min(1, dt * 2.5);
       parY += (parTargetY - parY) * Math.min(1, dt * 2.5);
-      gust = Math.sin(effT * 0.13) * 0.6 + Math.sin(effT * 0.047) * 0.4;
+      spring(skyP, skyP.goal, 8.5, 5.2, dt);      // the heavens have mass
+      dusk += dt;
+      windKick = Math.max(0, windKick - dt / 1.8);
+      gust = Math.sin(effT * 0.13) * 0.6 + Math.sin(effT * 0.047) * 0.4 +
+             Math.sin(Math.min(1, windKick) * Math.PI) * 2.2;
+      shake = Math.max(0, shake - dt * 1.7);
+      if (introT < INTRO) introT += dt;
+
+      // the skyline: every roof on its own spring, plus the band's beat
+      var beatNow = danceT > 0 ? Math.floor(danceT / BEAT) : -1;
+      danceT = Math.max(0, danceT - dt);
+      var onBeat = beatNow >= 0 && Math.floor(danceT / BEAT) !== beatNow;
+      for (i = 0; i < allBuildings.length; i++) {
+        var ab = allBuildings[i];
+        if (ab.lit == null) ab.lit = curLit;      // dusk walks across town, lot by lot
+        else if (dusk > 0.25 + 1.7 * ab.x / VIEW_W) ab.lit = moveTo(ab.lit, curLit, dt * 0.9);
+        if (ab.pulse > 0 && (ab.pulse -= dt) <= 0) {
+          ab.pulse = 0;
+          nudge(ab, ab.pulseA);
+        }
+        if (onBeat && i === 0 && notes.length < 18) {
+          notes.push({ x: park.x - 16 + rng8() * 32, y: GROUND_Y - 44, vy: 20 + rng8() * 12,
+                       ph: rng8() * 6.283, life: 0, max: 2.4, g: '♪♫♩'.charAt(beatNow % 3) });
+        }
+        if (onBeat && ab.progress === 1) {
+          nudge(ab, (i + beatNow) % 2 ? 19 : -14);
+          ab.sk.v += ((beatNow % 2) ? 1 : -1) * 6 / Math.max(90, ab.h);
+        }
+        var lean = -Math.sin(Math.min(1, windKick) * Math.PI) * 5 / Math.max(120, ab.h);
+        if (ab.sq.x || ab.sq.v) {
+          spring(ab.sq, 0, 225, 11, dt);
+          if (Math.abs(ab.sq.x) < 0.0006 && Math.abs(ab.sq.v) < 0.01) ab.sq.x = ab.sq.v = 0;
+        }
+        if (ab.sk.x || ab.sk.v || lean) {
+          spring(ab.sk, lean, 90, 6, dt);
+          if (!lean && Math.abs(ab.sk.x) < 0.0006 && Math.abs(ab.sk.v) < 0.006) ab.sk.x = ab.sk.v = 0;
+        }
+        if (ab.demolishing && ab.front && 1 - ab.progress > DEMO_FALLS) {
+          for (var bl2 = dt * 95; bl2 > 0; bl2--) {   // rubble cloud at street level
+            if (bl2 < 1 && rng8() > bl2) break;
+            var dside = rng8() * 2 - 1;
+            puffDust(ab.x + ab.w * (0.5 + dside * 0.55), GROUND_Y - 4 - rng8() * 14, dside * (40 + rng8() * 70), true);
+          }
+        }
+      }
+      for (i = 0; i < landmarks.length; i++) {
+        var ls = landmarks[i].sq;
+        if (ls.x || ls.v) {
+          spring(ls, 0, 150, 9, dt);
+          if (Math.abs(ls.x) < 0.0006 && Math.abs(ls.v) < 0.01) ls.x = ls.v = 0;
+        }
+      }
+      for (i = pops.length - 1; i >= 0; i--) {
+        pops[i].t += dt / 0.6;
+        if (pops[i].t >= 1) pops.splice(i, 1);
+      }
       if (camPush > 0) camPush = Math.max(0, camPush - dt / 3.2);
       camPushSm += (camPush - camPushSm) * Math.min(1, dt * 2.2);
       if (eraFX.t > 0) eraFX.t = Math.max(0, eraFX.t - dt);
@@ -2192,7 +2555,7 @@
 
       // citizens stroll while the town is awake — and stop for fireworks
       // (or wherever they stand when the noon whistle blows)
-      var gawking = fw.show > 0 || fw.sparks.length > 0 || whistleT > 0 || eclipseCover() > 0.4;
+      var gawking = fw.show > 0 || fw.sparks.length > 0 || whistleT > 0 || danceT > 0 || eclipseCover() > 0.4;
       var wantFolks = Math.max(1, Math.min(folks.length, 1 + Math.floor(lastEmitted / 6000)));
       if (timeTo === 0 || timeTo === 6 || timeTo === 7) wantFolks = Math.min(wantFolks, 2);
       var walking = 0;
@@ -2350,34 +2713,50 @@
       prevRain = weatherLevel[1];
       rainbow = Math.max(0, rainbow - dt / 26);
 
-      // wrecking crews kick up dust at the shrinking roofline
-      for (i = 0; i < city.length; i++) {
-        var dz = city[i];
-        if (dz.demolishing && rng6() < dt * 14) {
-          puffDust(dz.x + rng6() * dz.w, GROUND_Y - dz.h * easeOutCubic(dz.progress));
-        }
-      }
       for (i = dust.length - 1; i >= 0; i--) {
         p = dust[i];
         p.life += dt;
+        p.x += p.vx * dt;
+        p.vx *= Math.exp(-2.2 * dt);
         p.y += p.vy * dt;
+        p.vy *= Math.exp(-1.4 * dt);
         p.r += p.vr * dt;
-        if (p.life > 1.1) dust.splice(i, 1);
+        if (p.life > p.max) dust.splice(i, 1);
       }
 
       if (weatherLevel[1] > 0.01) {
         for (i = 0; i < rain.length; i++) {
           p = rain[i];
-          p.y += p.v * dt;
-          p.x -= p.v * 0.22 * dt;
-          if (p.y > GROUND_Y) { p.y -= GROUND_Y + 24; }
-          if (p.x < -30) p.x += VIEW_W + 60;
+          var plane = planeOf(i, rain.length);
+          var fall = p.v * PLANES[plane].k * dt;
+          p.y += fall;
+          p.x -= fall * (0.22 + gust * 0.34);     // streaks travel the way they point
+          if (p.y > GROUND_Y) {
+            if (plane && p.x > LAND_L && p.x < LAND_R) splash(p.x, GROUND_Y - 1 + rng8() * 3, plane === 2 ? 1.5 : 1);
+            p.y -= GROUND_Y + 24 + rng8() * 60;
+          }
+          if (p.x < -60) p.x += VIEW_W + 120;
+          else if (p.x > VIEW_W + 60) p.x -= VIEW_W + 120;
         }
+      }
+      splashTimer += dt * 46 * weatherLevel[1];    // …and it drums on the roofs
+      while (splashTimer > 1) {
+        splashTimer--;
+        var wetRoof = city[Math.floor(rng8() * city.length)];
+        if (wetRoof.progress === 1) {
+          splash(wetRoof.x + 4 + rng8() * (wetRoof.w - 8), GROUND_Y - wetRoof.h, 0.8);
+        }
+      }
+      for (i = splashes.length - 1; i >= 0; i--) {
+        splashes[i].t += dt / 0.28;
+        if (splashes[i].t >= 1) splashes.splice(i, 1);
       }
       if (weatherLevel[2] > 0.01) {
         for (i = 0; i < snow.length; i++) {
           p = snow[i];
-          p.y += p.v * dt;
+          var sk = PLANES[planeOf(i, snow.length)].k;
+          p.y += p.v * sk * dt;
+          p.x = ((p.x - gust * 44 * sk * dt) % VIEW_W + VIEW_W) % VIEW_W;
           if (p.y > GROUND_Y - 2) { p.y -= GROUND_Y + 10; }
         }
       }
@@ -2402,8 +2781,19 @@
       }
       if (L.commissioned && L.progress < 1 && growthIndex > 0) {
         L.progress = reducedMotion.matches ? 1 : Math.min(1, L.progress + dt / LANDMARK_RISE);
+        if (L.progress === 1 && !reducedMotion.matches) {   // the whole street applauds
+          L.sq.v += 0.9;
+          pop(L.x, GROUND_Y - L.h - 10, 54);
+          skylineWave(12, 1.1, L.x);
+        }
       }
     }
+
+    var upCount = 0;
+    for (i = 0; i < allBuildings.length; i++) upCount += allBuildings[i].progress;
+    var farGoal = 0.3 + 0.7 * upCount / allBuildings.length;
+    if (farG < 0 || reducedMotion.matches) farG = farGoal;
+    else farG += (farGoal - farG) * Math.min(1, dt * 0.8);
 
     if (displayedPop < 0 || reducedMotion.matches) displayedPop = target;
     else displayedPop += (target - displayedPop) * Math.min(1, dt * 2);
@@ -2579,6 +2969,7 @@
   document.addEventListener('municitron:concert', function () {
     flashNotice(ceremonyLine('concert', 'CONCERT IN THE PARK — THE BANDSTAND STRIKES UP'));
     if (reducedMotion.matches) return;
+    danceT = BEAT * 16;                           // sixteen beats, whole town
     var glyphs = ['♪', '♫', '♩'];
     for (var n = 0; n < 5 && notes.length < 18; n++) {
       notes.push({
@@ -2648,6 +3039,7 @@
     flashNotice(ceremonyLine('whistle', 'NOON WHISTLE — LUNCH PAILS OPEN ACROSS TOWN'));
     if (reducedMotion.matches) return;
     whistleT = 3;
+    skylineWave(20, 0.5, park.x);                 // every roof jumps at the blast
     var roost = city[Math.floor(rng6() * city.length)];
     if (roost.progress === 1) {
       spawnFlock(roost.x + roost.w / 2, GROUND_Y - roost.h - 12, rng6() < 0.5 ? -1 : 1);
@@ -2722,96 +3114,151 @@
     else path.rect(x - w / 2, y - h / 2, w, h);
   }
 
-  function drawCelestial(cel, alpha, sky) {
+  // flat poster rays turning slowly behind the sun, and two halo discs
+  // that breathe. The deco and garden ages bring rays of their own.
+  function drawSunburst(sun, dim, skyLum) {
+    var clear = 1 - Math.min(1, 1.5 * Math.max(weatherLevel[1], weatherLevel[2], weatherLevel[3]) + eclipseCover());
+    clear *= clamp01((GROUND_Y + 110 - sun.y) / 190);     // the rays go down with it
+    if (clear <= 0.01) return;
+    var t = reducedMotion.matches ? 0 : effT, i;
+    ctx.fillStyle = skyLum > 0.62 ? CREAM_HI : sun.color;
+    if (STYLE !== 'artdeco' && STYLE !== 'decopunk' && STYLE !== 'solarpunk') {
+      ctx.globalAlpha = 0.17 * clear * clamp01(skyLum * 1.6);
+      ctx.beginPath();
+      for (i = 0; i < 14; i++) {
+        var a = t * 0.022 + skyP.x * 0.35 + i * Math.PI / 7;
+        var w = 0.105 + 0.018 * Math.sin(t * 0.5 + i * 1.7);
+        ctx.moveTo(sun.x, sun.y);
+        ctx.lineTo(sun.x + Math.cos(a - w) * 1900, sun.y + Math.sin(a - w) * 1900);
+        ctx.lineTo(sun.x + Math.cos(a + w) * 1900, sun.y + Math.sin(a + w) * 1900);
+      }
+      ctx.fill();
+    }
+    for (i = 0; i < 2; i++) {
+      ctx.globalAlpha = (0.26 - i * 0.1) * clear * dim;
+      ctx.beginPath();
+      ctx.arc(sun.x, sun.y, sun.r * (1.32 + i * 0.36 + 0.05 * Math.sin(t * 0.9 - i * 0.9)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMoonglow(moon, dim) {
+    var t = reducedMotion.matches ? 0 : effT;
+    ctx.fillStyle = CREAM_HI;
+    for (var i = 0; i < 2; i++) {
+      ctx.globalAlpha = (0.075 - i * 0.03) * dim;
+      ctx.beginPath();
+      ctx.arc(moon.x, moon.y, moon.r * (1.45 + i * 0.6 + 0.06 * Math.sin(t * 0.7 - i)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCelestial(cel, alpha) {
     if (alpha <= 0.01) return;
+    var cov = cel.kind === 'sun' ? eclipseCover() : 0;
+    ctx.save();
     ctx.globalAlpha = Math.min(1, alpha);
+    if (cel.kind === 'moon') {                    // phases: the bite slides with the
+      var ph = ((calendar.month % 4) + calendar.t) / 4;   // calendar, clear of the face
+      var off = 0.38 + ph * 1.9;                  // entirely on full-moon months
+      if (off < 1.86) biteOut(cel.x + cel.r * off, cel.y - cel.r * 0.22, cel.r * 0.86);
+    } else if (cov > 0.01) {                      // the eclipse, when it comes
+      var p = eclipse.t / eclipse.dur;
+      biteOut(cel.x + cel.r * 2.4 * (0.5 - p) * 2, cel.y - cel.r * 0.1, cel.r * 0.98);
+    }
     ctx.fillStyle = cel.color;
     ctx.beginPath();
     ctx.arc(cel.x, cel.y, cel.r, 0, Math.PI * 2);
     ctx.fill();
-    if (cel.kind === 'moon') {                    // phases: punch with sky color
-      // the punch disc slides with the calendar — new crescent, quarter,
-      // gibbous, and clear of the face entirely on full-moon months
-      var ph = ((calendar.month % 4) + calendar.t) / 4;   // 0→1 lunation
-      var off = 0.38 + ph * 1.9;                  // slides off to the right
-      if (off < 1.86) {
-        ctx.fillStyle = sky;
-        ctx.beginPath();
-        ctx.arc(cel.x + cel.r * off, cel.y - cel.r * 0.22, cel.r * 0.86, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    ctx.restore();
+    if (cov > 0.75) {                             // corona at totality
+      ctx.strokeStyle = 'rgba(242, 233, 210, ' + ((cov - 0.75) * 2.4).toFixed(3) + ')';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cel.x, cel.y, cel.r + 3, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    if (cel.kind === 'sun') {                     // the eclipse, when it comes
-      var cov = eclipseCover();
-      if (cov > 0.01) {
-        var p = eclipse.t / eclipse.dur;
-        ctx.fillStyle = sky;
-        ctx.beginPath();                          // the moon disc crossing
-        ctx.arc(cel.x + cel.r * 2.4 * (0.5 - p) * 2, cel.y - cel.r * 0.1, cel.r * 0.98, 0, Math.PI * 2);
-        ctx.fill();
-        if (cov > 0.75) {                         // corona at totality
-          ctx.strokeStyle = 'rgba(242, 233, 210, ' + ((cov - 0.75) * 2.4).toFixed(3) + ')';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(cel.x, cel.y, cel.r + 3, 0, Math.PI * 2);
-          ctx.stroke();
+  }
+
+  // curtains of upright rays hung along a folding hem: where the hem
+  // doubles back the rays bunch together, and each one flickers in height
+  function drawAurora(alpha) {
+    if (alpha <= 0.01) return;
+    var t = reducedMotion.matches ? 0 : effT;
+    for (var r = 0; r < AURORA_RIBBONS.length; r++) {
+      var rb = AURORA_RIBBONS[r];
+      var tr = t * rb.sp;
+      ctx.fillStyle = 'rgba(' + rb.color + ',' + (rb.a * alpha * 0.52).toFixed(3) + ')';
+      for (var x = -60; x <= VIEW_W + 60; x += 18) {
+        var hx = x + Math.sin(x * 0.0125 + tr * 0.55 + r * 2) * 46;
+        var hy = (rb.base + 34) * SKY_K + Math.sin(x * rb.f + tr * 0.8) * rb.amp * 1.2
+               + Math.sin(x * rb.f * 2.3 + tr * 1.3) * rb.amp * 0.5;
+        var lift = 0.5 + 0.5 * Math.sin(x * 0.019 - tr * 0.9 + r) * Math.sin(x * 0.0061 + tr * 0.5);
+        var tall = rb.th * (0.7 + lift * 2.3) * alpha * (0.88 + 0.12 * Math.sin(x * 0.9 + tr * 3));
+        for (var tier = 0; tier < 3; tier++) {    // three flat steps, brightest at the hem
+          var step = tall * (1 - tier * 0.33);
+          ctx.fillRect(hx, hy - step, 13, step);
         }
       }
     }
+  }
+
+  function drawRain(front, alpha, skyLum) {
+    if (alpha <= 0.01 || reducedMotion.matches) return;
+    var slant = 0.22 + gust * 0.34;
+    ctx.save();
+    ctx.transform(1, 0, -slant, 1, 0, 0);   // lean the page once; plain rects batch,
+    ctx.fillStyle = skyLum > 0.45 ? 'rgba(22,51,47,0.55)' : 'rgba(232,220,192,0.45)';   // a screenful of strokes doesn't
+    for (var pl = front ? 1 : 0; pl < (front ? 3 : 1); pl++) {
+      var w = PLANES[pl].w;
+      ctx.globalAlpha = alpha * PLANES[pl].a;
+      for (var i = 0; i < rain.length; i++) {
+        if (planeOf(i, rain.length) !== pl) continue;
+        var p = rain[i], l = p.l * PLANES[pl].k * 1.25;
+        if (p.y < -50) continue;
+        ctx.fillRect(p.x + slant * p.y - w / 2, p.y - l, w, l);   // the drop is the low end
+      }
+    }
+    ctx.restore();
+  }
+
+  // two flicks and a bead, like a cartoonist's puddle
+  function drawSplashes(alpha, skyLum) {
+    if (!splashes.length || reducedMotion.matches) return;
+    ctx.fillStyle = skyLum > 0.45 ? TEAL_TRIM : CREAM_HI;
+    ctx.globalAlpha = 0.7 * alpha;
+    for (var i = 0; i < splashes.length; i++) {
+      var s = splashes[i], o = (2 + 7 * s.t) * s.k, u = Math.sin(s.t * Math.PI) * 6 * s.k;
+      var tail = (1 - s.t) * 3 * s.k;
+      ctx.fillRect(s.x - o, s.y - u, 0.8 + tail, 1.5);
+      ctx.fillRect(s.x + o - tail - 0.8, s.y - u, 0.8 + tail, 1.5);
+    }
     ctx.globalAlpha = 1;
   }
 
-  function drawAurora(alpha) {
-    if (alpha <= 0.01) return;
-    for (var r = 0; r < AURORA_RIBBONS.length; r++) {
-      var rb = AURORA_RIBBONS[r];
-      ctx.fillStyle = 'rgba(' + rb.color + ',' + (rb.a * alpha).toFixed(3) + ')';
+  // far flakes are specks, middle ones dots, near ones paper asterisks
+  function drawSnow(front, alpha) {
+    if (alpha <= 0.01 || reducedMotion.matches) return;
+    ctx.fillStyle = ctx.strokeStyle = CREAM_HI;
+    for (var pl = front ? 1 : 0; pl < (front ? 3 : 1); pl++) {
+      ctx.globalAlpha = alpha * PLANES[pl].a;
       ctx.beginPath();
-      var x;
-      for (x = 0; x <= VIEW_W; x += 50) {
-        var y = rb.base * SKY_K + Math.sin(x * rb.f + effT * rb.sp) * rb.amp
-                        + Math.sin(x * rb.f * 2.3 + effT * rb.sp * 1.6) * rb.amp * 0.35;
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      for (var i = 0; i < snow.length; i++) {
+        if (planeOf(i, snow.length) !== pl) continue;
+        var p = snow[i];
+        var x = p.x + Math.sin(effT * p.f + p.ph) * p.amp * PLANES[pl].k;
+        if (pl < 2) { dotPath(x, p.y, p.r * PLANES[pl].k); continue; }
+        var r = p.r * 2.5, spin = effT * p.f * 0.8 + p.ph;
+        for (var k = 0; k < 3; k++) {
+          var c = Math.cos(spin + k * Math.PI / 3) * r, s = Math.sin(spin + k * Math.PI / 3) * r;
+          ctx.moveTo(x - c, p.y - s); ctx.lineTo(x + c, p.y + s);
+        }
       }
-      for (x = VIEW_W; x >= 0; x -= 50) {
-        var y2 = rb.base * SKY_K + rb.th
-               + Math.sin(x * rb.f * 1.3 + effT * rb.sp * 0.8) * 9
-               + Math.sin(x * rb.f + effT * rb.sp) * rb.amp
-               + Math.sin(x * rb.f * 2.3 + effT * rb.sp * 1.6) * rb.amp * 0.35;
-        ctx.lineTo(x, y2);
-      }
-      ctx.closePath();
-      ctx.fill();
+      if (pl < 2) ctx.fill();
+      else { ctx.lineWidth = 1.7; ctx.stroke(); }
     }
-  }
-
-  function drawRain(alpha, skyLum) {
-    if (alpha <= 0.01 || reducedMotion.matches) return;
-    ctx.strokeStyle = skyLum > 0.45 ? 'rgba(22,51,47,0.55)' : 'rgba(232,220,192,0.45)';
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    for (var i = 0; i < rain.length; i++) {
-      var p = rain[i];
-      if (p.y < -30) continue;
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - (0.22 + gust * 0.34) * p.l, p.y + p.l);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-
-  function drawSnow(alpha) {
-    if (alpha <= 0.01 || reducedMotion.matches) return;
-    ctx.fillStyle = CREAM_HI;
-    ctx.globalAlpha = alpha * 0.95;
-    ctx.beginPath();
-    for (var i = 0; i < snow.length; i++) {
-      var p = snow[i];
-      var sway = Math.sin(effT * p.f + p.ph) * p.amp + gust * 26;
-      dotPath(((p.x + sway) % VIEW_W + VIEW_W) % VIEW_W, p.y, p.r);
-    }
-    ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -3173,6 +3620,7 @@
     if (L.progress <= 0) { if (L.kind !== 'wheel') drawVacantSign(L.x, L.title, L.kind); return; }
     var revealH = L.h * easeOutCubic(L.progress) + 44;   // headroom for spires
     if (L.kind === 'rocket' && rocketFX.phase >= 2) revealH += rocketFX.y + 80;   // room for the launch
+    var posed = pose(L.x, (1 + L.sq.x), 1 - L.sq.x * 0.5, 0);
     ctx.save();
     ctx.beginPath();
     ctx.rect(L.x - 115, GROUND_Y - revealH, 230, revealH);
@@ -3183,13 +3631,20 @@
     else drawAtom(L.x, L.h, litLevel);
     drawLandmarkEra(L, litLevel);
     ctx.restore();
+    if (posed) ctx.restore();
   }
 
   function drawMonorail(litLevel) {
-    ctx.fillStyle = TEAL_TRIM;                    // pylons
-    for (var px = 90; px < VIEW_W + 40; px += 260) {
-      ctx.fillRect(px - 5, RAIL_Y + 5, 10, GROUND_Y - RAIL_Y - 5);
+    ctx.fillStyle = TEAL_TRIM;                    // flared pylons
+    ctx.beginPath();
+    for (var i = 0; i < PYLONS.length; i++) {
+      var px = PYLONS[i];
+      ctx.moveTo(px - 17, RAIL_Y + 5); ctx.lineTo(px + 17, RAIL_Y + 5);
+      ctx.quadraticCurveTo(px + 3, RAIL_Y + 12, px + 3, RAIL_Y + 34); ctx.lineTo(px + 5, GROUND_Y);
+      ctx.lineTo(px - 5, GROUND_Y); ctx.lineTo(px - 3, RAIL_Y + 34);
+      ctx.quadraticCurveTo(px - 3, RAIL_Y + 12, px - 17, RAIL_Y + 5);
     }
+    ctx.fill();
     ctx.fillRect(0, RAIL_Y, VIEW_W, 7);           // beam
     ctx.fillStyle = BRASS;
     ctx.fillRect(0, RAIL_Y - 2, VIEW_W, 2);       // brass running rail
@@ -3200,7 +3655,55 @@
       ctx.globalAlpha = 1;
     }
 
-    if (!monorail.active || reducedMotion.matches) return;
+    drawStation(litLevel);
+    if (!monorail.active || reducedMotion.matches) { drawWaiting(); return; }
+    // the hull pitches against its springs as it pulls up and pulls away
+    ctx.save();
+    ctx.translate(monorail.x + TRAIN_LEN / 2, RAIL_Y);
+    ctx.transform(1, 0, monorail.lean.x * 0.085 * monorail.dir, 1, 0, 0);
+    ctx.rotate(-monorail.lean.x * 0.011 * monorail.dir);
+    ctx.translate(-monorail.x - TRAIN_LEN / 2, -RAIL_Y);
+    drawTrain(litLevel);
+    ctx.restore();
+    drawWaiting();
+  }
+
+  // a flat butterfly canopy on two posts, platform slung under the beam
+  function drawStation(litLevel) {
+    var y = RAIL_Y - 40;
+    ctx.fillStyle = TEAL_TRIM;
+    ctx.fillRect(STATION - 96, RAIL_Y + 5, 192, 5);
+    ctx.fillRect(STATION - 62, y, 4, 42);
+    ctx.fillRect(STATION + 58, y, 4, 42);
+    ctx.fillStyle = CREAM_HI;
+    ctx.beginPath();
+    ctx.moveTo(STATION - 98, y - 9); ctx.lineTo(STATION, y + 1); ctx.lineTo(STATION + 98, y - 9);
+    ctx.lineTo(STATION + 94, y - 4); ctx.lineTo(STATION, y + 6); ctx.lineTo(STATION - 94, y - 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = ORANGE;
+    ctx.fillRect(STATION - 1.5, y - 13, 3, 15);
+    ctx.fillStyle = BRASS;
+    ctx.beginPath(); ctx.arc(STATION, y - 15, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(STATION - 96, RAIL_Y + 10, 192, 1.5);
+    if (litLevel > 0.55) {
+      ctx.fillStyle = GLOW_BRASS;
+      ctx.fillRect(STATION - 54, y + 7, 108, 2);
+    }
+  }
+
+  // commuters face the way the train will come, and step aboard one by one
+  function drawWaiting() {
+    if (reducedMotion.matches) return;
+    gait = 0;
+    for (var i = 0; i < waiting; i++) {
+      var px = STATION - 34 + i * 19;
+      var fidget = Math.max(0, Math.sin(effT * 1.3 + i * 2.1) - 0.8) * 5;
+      if (STYLE !== 'atompunk') drawPersonEra(STYLE, px, RAIL_Y - 2 - fidget, 0, monorail.dir, curLit > 0.55);
+      else drawPerson(px, RAIL_Y - 2 - fidget, 0, -monorail.dir, FOLK_COATS[(i + 2) % FOLK_COATS.length], i % 2 === 0, TEAL_TRIM, false);
+    }
+  }
+
+  function drawTrain(litLevel) {
     var x = monorail.x;
     var d = monorail.dir;
     var y = RAIL_Y - 26;                          // roofline
@@ -3287,6 +3790,13 @@
     ctx.fillRect(x + TRAIN_LEN * 0.72, y + 24, 16, 4);
   }
 
+  function bigger(x, k) {                         // about a point on the pavement
+    ctx.save();
+    ctx.translate(x, GROUND_Y);
+    ctx.scale(k, k);
+    ctx.translate(-x, -GROUND_Y);
+  }
+
   function drawCars(litLevel) {
     if (reducedMotion.matches) return;
     var parade = calendar.month === 6;            // Founders' Day pennants
@@ -3294,89 +3804,106 @@
     for (var i = 0; i < cars.length; i++) {
       var p = cars[i];
       if (!p.active) continue;
-      if (STYLE !== 'atompunk') { drawCarEra(STYLE, p, litLevel > 0.55); continue; }
+      var mid = p.x + p.len / 2;
+      var hum = p.vel > 4 ? Math.sin(p.x * 0.31 + i) * 0.35 : 0;
       var d = p.dir;
-      var carColor = CAR_COLORS[i % CAR_COLORS.length];
-      var L = p.len;
-      var y = GROUND_Y - 9;                       // beltline height
-      var nose = d === 1 ? p.x + L : p.x;
-      var tail = d === 1 ? p.x : p.x + L;
-      var fw2 = p.x + L * (d === 1 ? 0.76 : 0.24);   // front wheel
-      var rw = p.x + L * (d === 1 ? 0.22 : 0.78);    // rear wheel
-
-      if (night) {                                // headlight throw
-        ctx.fillStyle = 'rgba(242, 233, 210, 0.10)';
+      bigger(mid, 1.35);
+      if (STYLE === 'atompunk') {                 // wheels stay on the road and turn
+        var roll = p.x / 2.6;
+        ctx.fillStyle = TEAL_TRIM;
         ctx.beginPath();
-        ctx.moveTo(nose - d * 2, y + 4);
-        ctx.lineTo(nose + d * 30, y + 2);
-        ctx.lineTo(nose + d * 30, y + 9);
-        ctx.closePath(); ctx.fill();
-      }
-
-      ctx.fillStyle = TEAL_TRIM;                  // wheels down on the road
-      ctx.beginPath();
-      dotPath(fw2, GROUND_Y - 2.6, 2.6);
-      dotPath(rw, GROUND_Y - 2.6, 2.6);
-      ctx.fill();
-      ctx.fillStyle = CREAM_HI;                   // hubcaps
-      ctx.beginPath();
-      dotPath(fw2, GROUND_Y - 2.6, 0.9);
-      dotPath(rw, GROUND_Y - 2.6, 0.9);
-      ctx.fill();
-
-      // lower body: long hood dipping to the bumper, tail fin swept up,
-      // skirts notched over the wheels by drawing body above them
-      ctx.fillStyle = carColor;
-      ctx.beginPath();
-      ctx.moveTo(tail, y + 6);
-      ctx.lineTo(tail, y - 4.5);                  // fin tip
-      ctx.quadraticCurveTo(tail + d * 3, y - 1.5, tail + d * 9, y - 0.5);
-      ctx.lineTo(nose - d * 12, y - 0.5);         // beltline
-      ctx.quadraticCurveTo(nose - d * 3, y - 0.5, nose, y + 2);   // hood fall
-      ctx.lineTo(nose, y + 6);                    // grille face
-      ctx.closePath(); ctx.fill();
-
-      // greenhouse: curved roof, glass lit at night
-      var c0 = p.x + L * (d === 1 ? 0.26 : 0.36);
-      var c1 = p.x + L * (d === 1 ? 0.64 : 0.74);
-      ctx.beginPath();
-      ctx.moveTo(c0, y - 0.5);
-      ctx.quadraticCurveTo(c0 + d * 2, y - 5.5, (c0 + c1) / 2, y - 5.5);
-      ctx.quadraticCurveTo(c1 - d * 4, y - 5.5, c1, y - 0.5);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = night ? BRASS : '#4a6f6a';  // the glass itself
-      ctx.beginPath();
-      ctx.moveTo(c0 + d * 2.2, y - 0.8);
-      ctx.quadraticCurveTo(c0 + d * 3.6, y - 4.2, (c0 + c1) / 2, y - 4.2);
-      ctx.quadraticCurveTo(c1 - d * 5, y - 4.2, c1 - d * 2.6, y - 0.8);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = TEAL_TRIM;                  // B-pillar
-      ctx.fillRect((c0 + c1) / 2 - 0.8, y - 4.2, 1.6, 3.6);
-
-      ctx.fillStyle = BRASS;                      // chrome spear + bumpers
-      ctx.fillRect(Math.min(tail, nose) + 3, y + 1.4, L - 6, 1);
-      ctx.fillRect(nose - d * 1.5 - (d === 1 ? 0 : 1.5), y + 4.6, 3, 1.4);
-      ctx.fillStyle = ORANGE;                     // taillight on the fin
-      ctx.beginPath(); ctx.arc(tail + d * 0.8, y - 3.2, 1.3, 0, Math.PI * 2); ctx.fill();
-      if (night) {                                // headlight jewel
-        ctx.fillStyle = CREAM_HI;
-        ctx.beginPath(); ctx.arc(nose - d * 1.2, y + 2.6, 1.5, 0, Math.PI * 2); ctx.fill();
-      }
-      if (parade) {                               // a pennant whips from the aerial
-        var ax = c1 - d * 2;
-        ctx.strokeStyle = TEAL_TRIM;
+        dotPath(p.x + p.len * 0.24, GROUND_Y - 2.6, 2.7);
+        dotPath(p.x + p.len * 0.77, GROUND_Y - 2.6, 2.7);
+        ctx.fill();
+        ctx.strokeStyle = CREAM_HI;
         ctx.lineWidth = 0.9;
         ctx.beginPath();
-        ctx.moveTo(ax, y - 5);
-        ctx.quadraticCurveTo(ax - d * 1, y - 9, ax - d * 0.5, y - 13);
+        for (var wq = 0; wq < 2; wq++) {
+          var wcx = p.x + p.len * (wq ? 0.77 : 0.24);
+          ctx.moveTo(wcx - Math.cos(roll) * 1.8, GROUND_Y - 2.6 - Math.sin(roll) * 1.8);
+          ctx.lineTo(wcx + Math.cos(roll) * 1.8, GROUND_Y - 2.6 + Math.sin(roll) * 1.8);
+        }
         ctx.stroke();
-        ctx.fillStyle = ORANGE;
-        ctx.beginPath();
-        ctx.moveTo(ax - d * 0.5, y - 13);
-        ctx.lineTo(ax - d * 6.5, y - 11.5 + Math.sin(effT * 8 + i) * 0.8);
-        ctx.lineTo(ax - d * 0.5, y - 10);
-        ctx.closePath(); ctx.fill();
       }
+      ctx.save();                                 // body squats, dives and settles
+      ctx.translate(mid, GROUND_Y - 4 + hum);
+      ctx.rotate(p.pitch.x * 0.05 * d);
+      ctx.translate(-mid, -GROUND_Y + 4);
+      if (STYLE !== 'atompunk') drawCarEra(STYLE, p, litLevel > 0.55);
+      else drawCarBody(p, i, night, parade);
+      ctx.restore();
+      ctx.restore();
+    }
+  }
+
+  function drawCarBody(p, i, night, parade) {
+    var d = p.dir;
+    var carColor = CAR_COLORS[i % CAR_COLORS.length];
+    var L = p.len;
+    var y = GROUND_Y - 9;                       // beltline height
+    var nose = d === 1 ? p.x + L : p.x;
+    var tail = d === 1 ? p.x : p.x + L;
+    if (night) {                                // headlight throw
+      ctx.fillStyle = 'rgba(242, 233, 210, 0.10)';
+      ctx.beginPath();
+      ctx.moveTo(nose - d * 2, y + 4);
+      ctx.lineTo(nose + d * 30, y + 2);
+      ctx.lineTo(nose + d * 30, y + 9);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // lower body: long hood dipping to the bumper, tail fin swept up,
+    // skirts notched over the wheels by drawing body above them
+    ctx.fillStyle = carColor;
+    ctx.beginPath();
+    ctx.moveTo(tail, y + 6);
+    ctx.lineTo(tail, y - 4.5);                  // fin tip
+    ctx.quadraticCurveTo(tail + d * 3, y - 1.5, tail + d * 9, y - 0.5);
+    ctx.lineTo(nose - d * 12, y - 0.5);         // beltline
+    ctx.quadraticCurveTo(nose - d * 3, y - 0.5, nose, y + 2);   // hood fall
+    ctx.lineTo(nose, y + 6);                    // grille face
+    ctx.closePath(); ctx.fill();
+
+    // greenhouse: curved roof, glass lit at night
+    var c0 = p.x + L * (d === 1 ? 0.26 : 0.36);
+    var c1 = p.x + L * (d === 1 ? 0.64 : 0.74);
+    ctx.beginPath();
+    ctx.moveTo(c0, y - 0.5);
+    ctx.quadraticCurveTo(c0 + d * 2, y - 5.5, (c0 + c1) / 2, y - 5.5);
+    ctx.quadraticCurveTo(c1 - d * 4, y - 5.5, c1, y - 0.5);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = night ? BRASS : '#4a6f6a';  // the glass itself
+    ctx.beginPath();
+    ctx.moveTo(c0 + d * 2.2, y - 0.8);
+    ctx.quadraticCurveTo(c0 + d * 3.6, y - 4.2, (c0 + c1) / 2, y - 4.2);
+    ctx.quadraticCurveTo(c1 - d * 5, y - 4.2, c1 - d * 2.6, y - 0.8);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = TEAL_TRIM;                  // B-pillar
+    ctx.fillRect((c0 + c1) / 2 - 0.8, y - 4.2, 1.6, 3.6);
+
+    ctx.fillStyle = BRASS;                      // chrome spear + bumpers
+    ctx.fillRect(Math.min(tail, nose) + 3, y + 1.4, L - 6, 1);
+    ctx.fillRect(nose - d * 1.5 - (d === 1 ? 0 : 1.5), y + 4.6, 3, 1.4);
+    ctx.fillStyle = ORANGE;                     // taillight on the fin
+    ctx.beginPath(); ctx.arc(tail + d * 0.8, y - 3.2, 1.3, 0, Math.PI * 2); ctx.fill();
+    if (night) {                                // headlight jewel
+      ctx.fillStyle = CREAM_HI;
+      ctx.beginPath(); ctx.arc(nose - d * 1.2, y + 2.6, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (parade) {                               // a pennant whips from the aerial
+      var ax = c1 - d * 2;
+      ctx.strokeStyle = TEAL_TRIM;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(ax, y - 5);
+      ctx.quadraticCurveTo(ax - d * 1, y - 9, ax - d * 0.5, y - 13);
+      ctx.stroke();
+      ctx.fillStyle = ORANGE;
+      ctx.beginPath();
+      ctx.moveTo(ax - d * 0.5, y - 13);
+      ctx.lineTo(ax - d * 6.5, y - 11.5 + Math.sin(effT * 8 + i) * 0.8);
+      ctx.lineTo(ax - d * 0.5, y - 10);
+      ctx.closePath(); ctx.fill();
     }
   }
 
@@ -3389,24 +3916,36 @@
   // one flat mid-century figure, facing travel: swing-coat torso, striding
   // legs with feet, an arm swinging opposite the lead leg, round head and an
   // optional fedora. stride is -1..1 (walk phase); returns the bobbed ground y.
-  function drawPerson(x, gy, stride, d, coat, hat, hatColor, gawk) {
-    var s = stride;
-    var y = gy - Math.abs(s) * 0.9;
-    var hipY = y - 6;
+  var gait = 0;    // cosine of the walk cycle: which foot is in the air
+  var cheer = 0;   // 0..1, arms up
 
-    ctx.strokeStyle = TEAL_TRIM;                  // legs
-    ctx.lineWidth = 1.8;
+  // hip, knee and ankle: the planted foot stays put while the other
+  // lifts through, so nobody skates
+  function drawLegs(x, hipY, gy, s, d) {
+    ctx.strokeStyle = TEAL_TRIM;
+    ctx.lineWidth = 1.7;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(x, hipY); ctx.lineTo(x + s * 2.6, y);
-    ctx.moveTo(x, hipY); ctx.lineTo(x - s * 2.6, y);
-    ctx.stroke();
-    ctx.lineWidth = 1.6;                          // feet, pointing forward
-    ctx.beginPath();
-    ctx.moveTo(x + s * 2.6, y); ctx.lineTo(x + s * 2.6 + d * 2.2, y);
-    ctx.moveTo(x - s * 2.6, y); ctx.lineTo(x - s * 2.6 + d * 2.2, y);
+    for (var k = -1; k <= 1; k += 2) {
+      var lift = Math.max(0, gait * k) * 2.2;
+      var fx = x + s * k * 3.3, fy = gy - lift;
+      ctx.moveTo(x, hipY);
+      ctx.lineTo((x + fx) / 2 + d * (0.5 + lift * 0.75), (hipY + fy) / 2 - lift * 0.3);
+      ctx.lineTo(fx, fy);
+      ctx.lineTo(fx + d * 2, fy - lift * 0.25);
+    }
     ctx.stroke();
     ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+  }
+
+  function drawPerson(x, gy, stride, d, coat, hat, hatColor, gawk) {
+    var s = stride;
+    var y = gy - Math.abs(gait) * 0.9;            // tallest as the legs pass
+    var hipY = y - 6;
+
+    drawLegs(x, hipY, gy, s, d);
 
     ctx.fillStyle = coat;                         // swing-coat torso
     ctx.beginPath();
@@ -3421,7 +3960,11 @@
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x, y - 11);
-    ctx.lineTo(x - s * 2.2, y - 6);
+    if (cheer > 0) {                              // both arms up for the fireworks
+      ctx.lineTo(x - 3.4, y - 13 - 4 * cheer);
+      ctx.moveTo(x, y - 11);
+      ctx.lineTo(x + 3.4, y - 13 - 4 * cheer);
+    } else ctx.lineTo(x - s * 2.8, y - 6);
     ctx.stroke();
     ctx.lineCap = 'butt';
 
@@ -3459,7 +4002,9 @@
 
     // flag bearer leads, banner rippling from a raked staff
     bob = Math.abs(Math.sin(effT * 9)) * 1.2;
-    stride = Math.sin(effT * 9) * d;
+    var step = parade.x * d * 0.34;               // the whole band in step
+    stride = Math.sin(step) * d;
+    gait = Math.cos(step);
     drawMarcher(hx, bob, stride, ORANGE);
     ctx.strokeStyle = BRASS;
     ctx.lineWidth = 1.2;
@@ -3482,7 +4027,7 @@
     for (i = 0; i < 8; i++) {
       mx = hx - d * (22 + i * 12);
       bob = Math.abs(Math.sin(effT * 9 + i * 1.1)) * 1.2;
-      stride = Math.sin(effT * 9 + i * 1.1) * d;
+      stride = Math.sin(step) * d;
       var my = drawMarcher(mx, bob, stride, i % 2 ? BRASS : CREAM_HI);
       if (i % 2) {                                // trumpet at the lips
         ctx.strokeStyle = BRASS;
@@ -3656,16 +4201,29 @@
   // particular, one or two walking Comet on a leash
   function drawFolks() {
     if (reducedMotion.matches) return;
-    var gawk = fw.show > 0 || fw.sparks.length > 0 ||  // stopped for the show
-               whistleT > 0;                           // or for the whistle
+    var show = fw.show > 0 || fw.sparks.length > 0;    // stopped for the show
+    var gawk = show || whistleT > 0;                   // or for the whistle
     for (var i = 0; i < folks.length; i++) {
       var p = folks[i];
       if (!p.active) continue;
-      var stride = gawk ? 0 : Math.sin(effT * 8 + p.ph) * p.dir;
+      var phase = p.x * p.dir * 0.48 + p.ph;      // the ground sets the pace
+      var stride = gawk || danceT > 0 ? 0 : Math.sin(phase) * p.dir;
+      gait = gawk || danceT > 0 ? 0 : Math.cos(phase);
+      var hop = 0;
+      if (whistleT > 0) hop = 0;
+      else if (danceT > 0) {                      // two-step to the bandstand
+        hop = Math.abs(Math.sin(danceT / BEAT * Math.PI)) * 3.2;
+        stride = Math.sin(danceT / BEAT * Math.PI + i) * 0.9;
+      } else if (show) hop = Math.max(0, Math.sin(effT * 6.5 + p.ph)) * 3.6;
+      cheer = show && whistleT <= 0 ? clamp01(hop / 2) : 0;
+      var gy = GROUND_Y - hop;
+      bigger(p.x, 1.3);
       var coat = FOLK_COATS[i % FOLK_COATS.length];
       var y = STYLE !== 'atompunk'
-        ? drawPersonEra(STYLE, p.x, GROUND_Y, stride, p.dir, curLit > 0.55)
-        : drawPerson(p.x, GROUND_Y, stride, p.dir, coat, p.hat, TEAL_TRIM, gawk);
+        ? drawPersonEra(STYLE, p.x, gy, stride, p.dir, curLit > 0.55)
+        : drawPerson(p.x, gy, stride, p.dir, coat, p.hat, TEAL_TRIM, gawk);
+      cheer = 0;
+      if (STYLE !== 'orbital') drawUmbrella(p.x, y, easeOutBack((weatherLevel[1] - 0.2 - (i % 4) * 0.12) / 0.4), i);
       if (p.dog) {                                // Comet, at heel
         var dx2 = p.x - p.dir * 8;
         ctx.strokeStyle = TEAL_TRIM;
@@ -3681,7 +4239,26 @@
         ctx.beginPath(); ctx.arc(dx2 + p.dir * 3, y - 3.6, 1.4, 0, Math.PI * 2); ctx.fill();
         ctx.fillRect(dx2 - p.dir * 3 - 0.5, y - 5.5 + Math.sin(effT * 12) * 0.7, 1, 2.5);
       }
+      ctx.restore();
     }
+  }
+
+  // umbrellas pop open down the street, tilted into the wind
+  function drawUmbrella(x, y, open, i) {
+    if (open <= 0.02) return;
+    var r = 8.5 * open;
+    ctx.save();
+    ctx.translate(x, y - 11);
+    ctx.rotate(Math.max(-0.5, Math.min(0.5, gust * 0.16)) + Math.sin(effT * 3 + i) * 0.03);
+    ctx.strokeStyle = TEAL_TRIM;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(1.5, 3); ctx.lineTo(1.5, -8 - r); ctx.stroke();
+    ctx.fillStyle = [ORANGE, BRASS, CREAM_HI][i % 3];
+    ctx.beginPath();
+    ctx.arc(1.5, -7, r, Math.PI, 0);
+    for (var k = 2; k >= 0; k--) ctx.quadraticCurveTo(1.5 - r + (k + 0.5) * r * 2 / 3, -9.5, 1.5 - r + k * r * 2 / 3, -7);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawLeaves() {
@@ -4282,21 +4859,26 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawClouds(color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (var i = 0; i < clouds.length; i++) {
-      var cl = clouds[i];
-      var baseY = 34 + cl.fy * (GROUND_Y - 200);
-      var first = cl.lobes[0];
-      ctx.moveTo(cl.x + (first.dx - first.r) * cl.s, baseY);
-      for (var j = 0; j < cl.lobes.length; j++) {   // lumpy top, one pass
-        var lb = cl.lobes[j];
-        ctx.arc(cl.x + lb.dx * cl.s, baseY, lb.r * cl.s, Math.PI, 0);
+  // the storm front: two scalloped valances lowered over the stage
+  function drawStormDeck(rgb) {
+    var lvl = Math.max(weatherLevel[1], weatherLevel[2] * 0.62);
+    if (lvl <= 0.01) return;
+    var t = reducedMotion.matches ? 0 : effT;
+    for (var d = 0; d < 2; d++) {
+      var drop = easeOutBack(clamp01(lvl * 1.3 - d * 0.3));
+      var y = -70 + drop * ((d ? 88 : 122) * SKY_K);
+      var step = d ? 132 : 104;
+      var off = ((d ? 16 : -9) * t + parX * (d ? 0.5 : 0.2)) % step;
+      ctx.fillStyle = rgbStr(mixRgb(rgb, weatherLevel[2] > weatherLevel[1] ? CREAMHI_RGB : TRIM_RGB, d ? 0.34 : 0.17));
+      ctx.fillRect(-200, -120, VIEW_W + 400, y + 120.5);
+      for (var x = -200 + off; x < VIEW_W + 200; x += step) {
+        var n = Math.round((x - off) / step);
+        var deep = 25 + 11 * Math.sin(n * 2.4 + d) + 3 * Math.sin(t * 0.7 + n);
+        ctx.beginPath();
+        ctx.ellipse(x + step / 2, y, step / 2 + 1, Math.max(4, deep), 0, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.closePath();                              // …closed flat along the bottom
     }
-    ctx.fill();
   }
 
   function drawSmoke(color) {
@@ -4304,30 +4886,53 @@
     ctx.fillStyle = color;
     for (var i = 0; i < smoke.length; i++) {
       var p = smoke[i];
-      ctx.globalAlpha = Math.max(0, 0.42 * (1 - p.life / p.max));
+      var gone = p.life / p.max;                  // swells, then closes up on itself
+      var pr = p.r * Math.min(1, p.life * 4) * (gone < 0.6 ? 1 : Math.max(0, 1 - (gone - 0.6) / 0.4));
+      ctx.globalAlpha = 0.5;
       ctx.beginPath();                            // twin-lobed puff, flat base
-      ctx.moveTo(p.x - p.r * 1.15, p.y);
-      ctx.arc(p.x - p.r * 0.45, p.y, p.r * 0.7, Math.PI, 0);
-      ctx.arc(p.x + p.r * 0.4, p.y, p.r * 0.85, Math.PI, 0);
+      ctx.moveTo(p.x - pr * 1.15, p.y);
+      ctx.arc(p.x - pr * 0.45, p.y, pr * 0.7, Math.PI, 0);
+      ctx.arc(p.x + pr * 0.4, p.y, pr * 0.85, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
 
+  // the stroke, the dark beat, the return stroke
+  function boltLight() {
+    if (lightning.t <= 0) return 0;
+    var a = 0.6 - lightning.t;
+    return a < 0.13 ? 1 : a < 0.24 ? 0 : clamp01(1 - (a - 0.24) / 0.34);
+  }
+
+  // flat forked poster lightning: a tapering zigzag wedge, not a wire
   function drawBolt() {
-    if (lightning.t <= 0 || !lightning.pts || reducedMotion.matches) return;
-    var a = lightning.t / 0.32;
-    ctx.strokeStyle = CREAM_HI;
-    ctx.lineWidth = 2.5;
-    ctx.globalAlpha = Math.max(0, a * (0.55 + 0.45 * Math.sin(lightning.t * 80)));
-    ctx.beginPath();
-    for (var i = 0; i < lightning.pts.length; i++) {
-      var pt = lightning.pts[i];
-      if (i === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]);
+    var a = boltLight(), pts = lightning.pts;
+    if (!a || !pts || reducedMotion.matches) return;
+    ctx.fillStyle = CREAM_HI;
+    ctx.globalAlpha = a;
+    boltPath(pts, 7 * (0.4 + 0.6 * a));
+    var forks = [[0.35, 1, 5], [0.6, -1, 4]];
+    for (var f = 0; f < forks.length; f++) {
+      var at = Math.floor(pts.length * forks[f][0]);
+      if (!pts[at]) continue;
+      var fork = [pts[at]];
+      for (var k = 1; k < forks[f][2]; k++) {
+        fork.push([pts[at][0] + forks[f][1] * (k * 21 + (k % 2) * 13), pts[at][1] + k * 23]);
+      }
+      boltPath(fork, 3.6 * (0.4 + 0.6 * a));
     }
-    ctx.stroke();
     ctx.globalAlpha = 1;
+  }
+
+  function boltPath(pts, wide) {
+    var n = pts.length, i;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] - wide / 2, pts[0][1]);
+    for (i = 1; i < n; i++) ctx.lineTo(pts[i][0] - wide / 2 * (1 - i / (n - 1)), pts[i][1]);
+    for (i = n - 2; i >= 0; i--) ctx.lineTo(pts[i][0] + wide / 2 * (1 - i / (n - 1)), pts[i][1]);
+    ctx.fill();
   }
 
   // three flat bands of the console's own colors — a poster rainbow
@@ -4350,20 +4955,29 @@
     if (reducedMotion.matches || !birds.length) return;
     ctx.strokeStyle = skyLum > 0.45 ? TEAL_TRIM : CREAM_HI;
     ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     for (var i = 0; i < birds.length; i++) {
       var f = birds[i];
+      // a startled flock bursts off the roof, climbs, then finds its V
+      var form = easeOutCubic(clamp01((effT - f.born) / 1.6));
+      var climb = easeOutCubic(clamp01((effT - f.born) / 3)) * 48;
       for (var m = 0; m < f.members.length; m++) {
         var bm = f.members[m];
-        var px = f.x + bm.dx * f.dir;
-        var py = f.y + bm.dy;
-        var wing = Math.sin(effT * 9 + bm.ph) * 3.5;
-        ctx.moveTo(px - 5, py + wing);
-        ctx.lineTo(px, py);
-        ctx.lineTo(px + 5, py + wing);
+        var lagX = f.x + bm.dx * f.dir * (0.25 + 0.75 * form);
+        var beat = effT * 10 + bm.ph;
+        // a few strong strokes, then a glide on set wings
+        var effort = Math.max(1 - form, easeInOut(0.5 + 1.6 * Math.sin(effT * 0.9 + bm.ph * 0.4)));
+        var wing = Math.sin(beat) * 5.5 * effort - 1.6 * (1 - effort);
+        var tip = Math.sin(beat - 0.9) * 7 * effort - 0.4 * (1 - effort);
+        var py = f.y + bm.dy * form - climb + Math.sin(lagX * 0.008 + 1) * 13 - Math.sin(beat - 1.2) * 1.6 * effort;
+        ctx.moveTo(lagX - 7.5, py + tip);
+        ctx.quadraticCurveTo(lagX - 4, py + wing - 1.8, lagX, py);
+        ctx.quadraticCurveTo(lagX + 4, py + wing - 1.8, lagX + 7.5, py + tip);
       }
     }
     ctx.stroke();
+    ctx.lineCap = 'butt';
   }
 
   function drawRegatta(litLevel) {
@@ -4497,7 +5111,7 @@
       ctx.beginPath();
       ctx.moveTo(pxb, GROUND_Y - 25);
       ctx.lineTo(pxb + 6, GROUND_Y - 25);
-      ctx.lineTo(pxb + 3, GROUND_Y - 21);
+      ctx.lineTo(pxb + 3 - (reducedMotion.matches ? 0 : gust + Math.sin(effT * 5 + pf) * 1.1), GROUND_Y - 20.5);
       ctx.closePath(); ctx.fill();
     }
 
@@ -4514,6 +5128,10 @@
           Math.abs(t.x - park.fountain) < 22 ||   // and the fountain
           Math.abs(t.x - park.bench) < 18) continue;
       var cy = GROUND_Y - 16 - t.r * 0.8;
+      ctx.save();                                 // rooted, but the crown gives with the wind
+      ctx.translate(t.x, GROUND_Y);
+      if (!reducedMotion.matches) ctx.transform(1, 0, (gust + 0.3) * 0.07 + Math.sin(effT * 1.7 + t.x) * 0.03, 1, 0, 0);
+      ctx.translate(-t.x, -GROUND_Y);
       ctx.fillStyle = TEAL_TRIM;                  // tapered trunk
       ctx.beginPath();
       ctx.moveTo(t.x - 2.5, GROUND_Y);
@@ -4543,6 +5161,7 @@
         }
         ctx.fill();
       }
+      ctx.restore();
     }
 
     // the fountain: teal basin, brass rim, and a smooth cream crown of
@@ -4971,25 +5590,49 @@
   function drawFireworks() {
     if (reducedMotion.matches) return;
     var i, p;
-    ctx.fillStyle = CREAM_HI;                     // shells climbing
-    ctx.globalAlpha = 0.8;
-    for (i = 0; i < fw.shells.length; i++) {
+    ctx.lineCap = 'round';
+    for (i = 0; i < fw.shells.length; i++) {      // shells climb on a tapering streak
       p = fw.shells[i];
-      ctx.fillRect(p.x - 1, p.y, 2, 8);
+      ctx.fillStyle = BRASS;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 1.7, p.y); ctx.lineTo(p.x + 1.7, p.y);
+      ctx.lineTo(p.x - Math.sin(p.y * 0.05) * 3, p.y - p.vy * 0.17);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = CREAM_HI;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.3, 0, Math.PI * 2); ctx.fill();
     }
     for (i = 0; i < fw.sparks.length; i++) {
       p = fw.sparks[i];
-      ctx.globalAlpha = Math.max(0, 0.95 * (1 - p.life / p.max));
-      if (p.flash) {                              // the burst's bright core
-        ctx.fillStyle = CREAM_HI;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 15 * (1 - p.life / p.max), 0, Math.PI * 2);
-        ctx.fill();
-      } else {
+      var a = p.life / p.max;
+      if (p.flash) {                              // a flat disc lights the sky and is gone
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.s, p.y - p.s, p.s * 2, p.s * 2);
+        ctx.globalAlpha = 0.13 * (1 - a);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 40 + 120 * easeOutCubic(a), 0, Math.PI * 2); ctx.fill();
+        if (a < 0.4) {
+          ctx.fillStyle = CREAM_HI;
+          ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(p.x, p.y, 20 * (1 - a / 0.4), 0, Math.PI * 2); ctx.fill();
+        }
+        continue;
       }
+      if (p.crackle && a > 0.62) {                // the outer ring ends in glitter
+        if ((Math.floor(p.life * 24) + i) % 3) continue;
+        ctx.fillStyle = CREAM_HI;
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.1 * (1.5 - a), 0, Math.PI * 2); ctx.fill();
+        continue;
+      }
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = a < 0.6 ? 1 : Math.max(0, 1 - (a - 0.6) / 0.4);
+      ctx.lineWidth = p.s * (1.35 - a);
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * p.tail, p.y - p.vy * p.tail);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
     }
+    ctx.lineCap = 'butt';
     ctx.globalAlpha = 1;
   }
 
@@ -4997,64 +5640,77 @@
   // down — the lever's drama made visible. The hook carries a girder on
   // the way up and swings a wrecking ball on the way down.
   function drawCrane(b) {
-    if (!(b.rising || b.demolishing) || b.progress >= 1 || b.progress <= 0) return;
-    var h = b.h * easeOutCubic(b.progress);
-    var top = GROUND_Y - h;
-    var finalH = (b.next && b.demolishing) ? Math.max(b.h, b.next.h) : b.h;
-    var mastTop = GROUND_Y - finalH - 46;
-
-    var side = (Math.floor(b.x) % 2 === 0) ? -1 : 1;   // deterministic per lot
+    if (b.crane <= 0.01 || reducedMotion.matches) return;
+    var side = craneSide(b);
+    var up = easeOutBack(b.crane / 0.75);               // telescope, then swing out
+    var out = easeOutBack((b.crane - 0.45) / 0.55);
+    var mastTop = GROUND_Y - (b.craneH + 58) * up;
     var mastX = side === -1 ? b.x - 10 : b.x + b.w + 10;
-    if (mastX < 14) { side = 1; mastX = b.x + b.w + 10; }
-    if (mastX > VIEW_W - 14) { side = -1; mastX = b.x - 10; }
-
-    var jibLen = b.w * 0.8 + 10;
-    var jibTip = side === -1 ? mastX + jibLen : mastX - jibLen;   // out over the lot
-    var hookX = mastX + (jibTip - mastX) * 0.72;
+    var jibLen = (b.w * 0.86 + 12) * out;
+    var jibTip = mastX - side * jibLen;                 // out over the lot
+    var tail = mastX + side * 26 * out;
 
     ctx.fillStyle = TEAL_TRIM;                          // mast + jib + counter-jib
     ctx.fillRect(mastX - 2, mastTop, 4, GROUND_Y - mastTop);
-    ctx.fillRect(Math.min(mastX, jibTip), mastTop, Math.abs(jibTip - mastX), 3);
-    ctx.fillRect(side === -1 ? mastX - 26 : mastX + 2, mastTop, 24, 3);
+    ctx.fillRect(Math.min(tail, jibTip), mastTop, Math.abs(jibTip - tail), 3);
     ctx.fillStyle = BRASS;                              // counterweight + cab
-    ctx.fillRect(side === -1 ? mastX - 30 : mastX + 22, mastTop - 2, 8, 8);
+    ctx.fillRect(tail - 4, mastTop - 2, 8, 8);
     ctx.fillRect(mastX - 4, mastTop + 4, 8, 7);
-
-    ctx.fillStyle = TEAL_TRIM;                          // apex post + tie cables
-    ctx.fillRect(mastX - 1.5, mastTop - 12, 3, 12);
-    ctx.strokeStyle = TEAL_TRIM;
+    ctx.strokeStyle = TEAL_TRIM;                        // apex post + tie cables
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(mastX, mastTop - 11); ctx.lineTo(jibTip, mastTop + 1.5);
-    ctx.moveTo(mastX, mastTop - 11);
-    ctx.lineTo(side === -1 ? mastX - 26 : mastX + 26, mastTop + 1.5);
+    ctx.moveTo(mastX, mastTop); ctx.lineTo(mastX, mastTop - 12);
+    ctx.moveTo(jibTip, mastTop + 1.5); ctx.lineTo(mastX, mastTop - 11); ctx.lineTo(tail, mastTop + 1.5);
     ctx.stroke();
+    if (b.crane < 1) return;
 
-    ctx.strokeStyle = TEAL_TRIM;                        // cable to the load
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(hookX, mastTop + 3);
-    ctx.lineTo(hookX, top - 8);
-    ctx.stroke();
-    if (b.demolishing) {                                // the wrecking ball
+    if (b.demolishing) {                                // the wrecking ball, a true pendulum
+      var q = 1 - b.progress;
+      var swing = q < DEMO_FALLS
+        ? Math.cos(q / DEMO_FALLS * Math.PI * 2.5) * 0.85
+        : Math.sin((q - DEMO_FALLS) * 14) * 0.5 * (1 - q) / (1 - DEMO_FALLS);
+      var reel = easeInOut((q - DEMO_FALLS) / 0.3);
+      var px = mastX - side * jibLen * 0.55;
+      var len = (GROUND_Y - b.h + 12 - mastTop) * (1 - reel) + 16 * reel;
+      var hx = px + Math.sin(swing * side) * len, hy = mastTop + Math.cos(swing) * len;
+      ctx.beginPath(); ctx.moveTo(px, mastTop + 3); ctx.lineTo(hx, hy); ctx.stroke();
       ctx.fillStyle = TEAL_TRIM;
-      ctx.beginPath(); ctx.arc(hookX, top - 2, 7, 0, Math.PI * 2); ctx.fill();
-    } else {                                            // a girder going up
+      ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = BRASS;
-      ctx.fillRect(hookX - 2, top - 8, 4, 4);
-      ctx.fillStyle = b.color;
-      ctx.fillRect(hookX - 11, top - 5, 22, 5);
+      ctx.beginPath(); ctx.arc(hx - 3, hy - 3, 2, 0, Math.PI * 2); ctx.fill();
+      return;
     }
+    if (!b.rising) return;
+    var f = floorInFlight(b);                           // slings down to the storey
+    var tx = b.x + b.w / 2 + f.dx;
+    if (side === -1) tx = Math.max(mastX + 5, tx); else tx = Math.min(mastX - 5, tx);
+    var back = easeInOut((f.q - FLOOR_LANDS) / (1 - FLOOR_LANDS));
+    var hookY = Math.max(mastTop + 8, f.top - 12);
+    hookY += (mastTop + 10 - hookY) * back * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(tx, mastTop + 3); ctx.lineTo(tx, hookY);
+    if (f.q < FLOOR_LANDS + 0.06) {
+      var half = b.w * 0.36 * f.grow, cx = b.x + b.w / 2 + f.dx;
+      ctx.moveTo(cx - half, f.top + 1); ctx.lineTo(tx, hookY); ctx.lineTo(cx + half, f.top + 1);
+    }
+    ctx.stroke();
+    ctx.fillStyle = BRASS;
+    ctx.fillRect(tx - 5, mastTop + 1, 10, 4);           // trolley
+    ctx.fillRect(tx - 2, hookY - 3, 4, 5);              // hook block
   }
 
+  // dust puffs hold their shape and shrink away — a flat poster never fades
   function drawDust() {
-    if (reducedMotion.matches) return;
+    if (reducedMotion.matches || !dust.length) return;
+    ctx.fillStyle = mixHex(CREAM_HI, TEALS[0], 0.12);
+    ctx.globalAlpha = 0.82;
+    ctx.beginPath();
     for (var i = 0; i < dust.length; i++) {
-      var p = dust[i];
-      ctx.globalAlpha = Math.max(0, 0.5 * (1 - p.life / 1.1));
-      ctx.fillStyle = CREAM_HI;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      var p = dust[i], a = p.life / p.max;
+      dotPath(p.x, Math.min(GROUND_Y - 1, p.y), p.r * (a < 0.55 ? 1 : Math.max(0, 1 - (a - 0.55) / 0.45)));
     }
+    ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -5255,29 +5911,6 @@
         ctx.beginPath(); ctx.moveTo(fx0, top); ctx.lineTo(fx0 + fw2 * 0.5, top - fh2); ctx.stroke();
       }
     }
-  }
-
-  // a cantilevered street-level entry canopy on slim pylons \u2014 pure Googie
-  function drawCanopy(b) {
-    var side = roofSide(b);
-    var cy = GROUND_Y - Math.min(30, b.h * 0.14 + 16);
-    var cxm = b.x + b.w / 2;
-    var half = Math.min(b.w * 0.42, 26);
-    var proj = side < 0 ? -8 : 8;
-    ctx.fillStyle = TEAL_TRIM;                    // the slab
-    ctx.beginPath();
-    ctx.moveTo(cxm - half + proj * 0.4, cy);
-    ctx.lineTo(cxm + half + proj, cy - 1.5);
-    ctx.lineTo(cxm + half + proj, cy + 3.5);
-    ctx.lineTo(cxm - half + proj * 0.4, cy + 5);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = BRASS;                        // fascia trim
-    ctx.fillRect(cxm - half + proj * 0.4, cy - 1, half * 2, 1.4);
-    ctx.strokeStyle = TEAL_TRIM; ctx.lineWidth = 1.6;   // two slim pylons
-    ctx.beginPath();
-    ctx.moveTo(cxm - half * 0.5, cy + 4); ctx.lineTo(cxm - half * 0.5 - 1, GROUND_Y);
-    ctx.moveTo(cxm + half * 0.6, cy + 3); ctx.lineTo(cxm + half * 0.6 + 1, GROUND_Y);
-    ctx.stroke();
   }
 
   // the town's Googie welcome sign, a boomerang panel on two raked poles
@@ -5550,15 +6183,15 @@
       ctx.fillStyle = TEAL_TRIM;
       ctx.fillRect(cx - pw / 2, cy - ph * 0.28, pw, 2);
     }
-    ctx.fillStyle = TEAL_TRIM; ctx.fillRect(x - 1, podY - 52, 2, 12);   // little sign post
-    ctx.fillStyle = '#0A2B29'; ctx.fillRect(x - 24, podY - 62, 48, 11);
+    ctx.fillStyle = TEAL_TRIM; ctx.fillRect(x - 1, podY - 42, 2, 18);   // little sign post
+    ctx.fillStyle = '#0A2B29'; ctx.fillRect(x - 38, podY - 52, 76, 11);
     if (night) { ctx.shadowBlur = 6; ctx.shadowColor = NEON_CYAN; }
-    ctx.strokeStyle = NEON_CYAN; ctx.lineWidth = 1.2; ctx.strokeRect(x - 23, podY - 61, 46, 9);
+    ctx.strokeStyle = NEON_CYAN; ctx.lineWidth = 1.2; ctx.strokeRect(x - 37, podY - 51, 74, 9);
     ctx.fillStyle = night ? '#9FF3EE' : NEON_CYAN;
     ctx.font = '700 6.5px Jost, Futura, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0.5px';
-    ctx.fillText('HOME OF TOMORROW', x, podY - 56.5);
+    ctx.fillText('HOME OF TOMORROW', x, podY - 46.5);
     ctx.shadowBlur = 0;
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -5570,7 +6203,7 @@
     if (!tube || !eraHas('tube')) return;
     var y = RAIL_Y - 118, night = litLevel > 0.55;
     var x0 = tube.x0, x1 = tube.x1, px;
-    ctx.strokeStyle = TEAL_TRIM; ctx.lineWidth = 3;   // support pylons
+    ctx.strokeStyle = airColor(TEALS[0], 0.45); ctx.lineWidth = 2;   // support pylons
     ctx.beginPath();
     for (px = x0 + 50; px < x1; px += 210) { ctx.moveTo(px, y + 7); ctx.lineTo(px, RAIL_Y - 2); }
     ctx.stroke();
@@ -6002,7 +6635,7 @@
   /* ---------------- era-specific building architecture ------------------ */
 
   function hashB(b) { return Math.abs(Math.floor(b.x * 13.7 + b.w * 3.1)); }
-  function mixHex(a, c, t) { return rgbStr(mixRgb(hexToRgb(a), hexToRgb(c), t == null ? 0.5 : t)); }
+  function mixHex(a, c, t) { return rgbStr(mixRgb(anyRgb(a), anyRgb(c), t == null ? 0.5 : t)); }
   function litTest(wd, litLevel) {
     if (outage.phase === 1) return false;         // the whole grid is down
     if (outage.phase === 2 && wd.x > outage.frontX) return false;
@@ -6449,7 +7082,7 @@
 
   // per-era road / ground-band treatment
   function drawGroundEra(litLevel) {
-    var s = STYLE; if (s === 'atompunk') return;
+    var s = STYLE; if (s === 'atompunk') { drawPavement(); return; }
     var by = GROUND_Y, bh = VIEW_H - GROUND_Y, i, xx, yy;
     var L = harbor && harbor.side === -1 ? harbor.shore : -80;
     var R = harbor && harbor.side === 1 ? harbor.shore : VIEW_W + 80;
@@ -7081,12 +7714,16 @@
   var BG_SS = 2;                                   // supersample for retina
 
   function drawBackRow(litLevel) {
-    var i, sig = 0;
-    for (i = 0; i < bgCity.length; i++) sig += bgCity[i].progress;
-    var key = STYLE + '|' + Math.round(litLevel * 28) + '|' +
+    var i, sig = '';
+    for (i = 0; i < bgCity.length; i++) {
+      var mv = isMoving(bgCity[i]);
+      sig += mv ? 'm' : bgCity[i].progress ? 1 : 0;
+      if (mv) drawBuilding(bgCity[i], litLevel);  // live, behind its settled neighbours
+    }
+    var key = STYLE + '|' + air.key + '|' + Math.round(litLevel * 28) + '|' +
               Math.round(weatherLevel[2] * 8) + '|' + calendar.month + '|' +
-              bgCity.length + '|' + Math.round(sig * 16) + '|' +
-              Math.floor(effT * 8) + '|' + VIEW_H + '|' +
+              sig + '|' +
+              Math.floor(effT * (posterEra() ? 0.5 : 8)) + '|' + VIEW_H + '|' +
               (outage.phase ? outage.phase + ':' + Math.round(outage.frontX / 30) : 'n');
     if (!bgSheet || bgSheet.width !== VIEW_W * BG_SS || bgSheet.height !== VIEW_H * BG_SS) {
       bgSheet = document.createElement('canvas');
@@ -7101,7 +7738,9 @@
       ctx = bgSheetCtx;                            // closure ctx — swap it in
       ctx.setTransform(BG_SS, 0, 0, BG_SS, 0, 0);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-      for (i = 0; i < bgCity.length; i++) drawBuilding(bgCity[i], litLevel);
+      for (i = 0; i < bgCity.length; i++) {
+        if (!isMoving(bgCity[i])) drawBuilding(bgCity[i], litLevel);
+      }
       ctx = main;
     }
     ctx.drawImage(bgSheet, 0, 0, VIEW_W, VIEW_H);
@@ -7109,7 +7748,7 @@
 
   // per-era citizen (replaces the swing-coat figure)
   function drawPersonEra(s, x, gy, stride, d, night) {
-    var y = gy - Math.abs(stride) * 0.9, hipY = y - 6, coat, accent;
+    var y = gy - Math.abs(gait) * 0.9, hipY = y - 6, headY = y - 14.6, coat, accent;
     if (s === 'cyberpunk') { coat = '#1A1633'; accent = NEON_CYAN; }
     else if (s === 'steampunk') { coat = mixHex(TEALS[0], '#3E2817', 0.4); accent = BRASS; }
     else if (s === 'solarpunk') { coat = '#3E9A63'; accent = CREAM_HI; }
@@ -7119,8 +7758,7 @@
     else if (s === 'orbital') { coat = '#C8500F'; accent = CREAM_HI; }
     else if (s === 'clockpunk') { coat = mixHex(TEALS[0], '#241408', 0.45); accent = BRASS; }
     else { coat = mixHex(TEALS[1], '#145A4E', 0.2); accent = ORANGE; }
-    ctx.strokeStyle = TEAL_TRIM; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x + stride * 2.6, y); ctx.moveTo(x, hipY); ctx.lineTo(x - stride * 2.6, y); ctx.stroke(); ctx.lineCap = 'butt';
+    drawLegs(x, hipY, gy, stride, d);
     ctx.fillStyle = coat;                          // coat/torso
     ctx.beginPath(); ctx.moveTo(x - 2.8, hipY + 1); ctx.lineTo(x + 2.8, hipY + 1); ctx.lineTo(x + 2.2, y - 12.5); ctx.lineTo(x - 2.2, y - 12.5); ctx.closePath(); ctx.fill();
     if (s === 'silkpunk') { ctx.fillStyle = accent; ctx.fillRect(x - 2.6, y - 8, 5.2, 1.6); }
@@ -7129,7 +7767,6 @@
     else if (s === 'present' && night) { ctx.shadowBlur = 3; ctx.shadowColor = accent; ctx.fillStyle = glowRGBA(accent, 0.9); ctx.fillRect(x + 2.6, y - 7, 1.8, 2.6); ctx.shadowBlur = 0; }   // the phone
     else if (s === 'cassette') { ctx.strokeStyle = accent; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, headY + 0.4, 3, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); ctx.fillStyle = accent; ctx.fillRect(x - 3.6, headY + 0.2, 1.6, 2); ctx.fillRect(x + 2, headY + 0.2, 1.6, 2); }   // the walkman
     else if (s === 'orbital') { ctx.strokeStyle = 'rgba(240,242,238,0.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, headY, 3.2, 0, Math.PI * 2); ctx.stroke(); }   // soft helmet ring
-    var headY = y - 14.6;
     ctx.fillStyle = SKIN; ctx.beginPath(); ctx.arc(x, headY, 2.1, 0, Math.PI * 2); ctx.fill();
     if (s === 'steampunk') { ctx.fillStyle = '#241408'; ctx.fillRect(x - 3.2, headY - 1.4, 6.4, 1); ctx.fillRect(x - 2.2, headY - 5.4, 4.4, 4.2); }
     else if (s === 'cyberpunk') { if (night) { ctx.shadowBlur = 5; ctx.shadowColor = accent; } ctx.fillStyle = accent; ctx.fillRect(x - 2.2, headY - 0.6, 4.4, 1.4); ctx.shadowBlur = 0; }
@@ -7142,62 +7779,148 @@
     return y;
   }
 
+  // stand something on the street under a squash/stretch/lean, anchored at
+  // its own footing. Returns false (and touches nothing) when at rest.
+  function pose(cx, sy, sx, lean) {
+    if (sy === 1 && sx === 1 && !lean) return false;
+    ctx.save();
+    ctx.translate(cx, GROUND_Y);
+    ctx.transform(sx, 0, -lean, Math.max(0.001, sy), 0, 0);
+    ctx.translate(-cx, -GROUND_Y);
+    return true;
+  }
+
+  function poseBuilding(b) {
+    var g = introGrow(b.x + b.w / 2, b.front ? 0.35 : 0);
+    return pose(b.x + b.w / 2, (1 + b.sq.x) * g, (1 - b.sq.x * 0.5) * (0.5 + 0.5 * g), b.sk.x);
+  }
+
+  // civic furniture pops up after the buildings, in the opening titles
+  function stand(x, fn, arg) {
+    var g = introGrow(x, 0.75);
+    if (g <= 0.01) return;
+    var posed = g !== 1 && pose(x, g, 0.5 + 0.5 * g, 0);
+    fn(arg);
+    if (posed) ctx.restore();
+  }
+
+  function isMoving(b) {
+    return b.rising || b.demolishing || b.sq.x || b.sk.x || introT < INTRO || effT - b.born < 1.6;
+  }
+
   function drawBuilding(b, litLevel) {
     if (b.progress <= 0) return;
-    var h = b.h * easeOutCubic(b.progress);
+    var slot = b.front ? -1 : BG_TEALS.indexOf(b.color), own = b.color;
+    if (slot >= 0) b.color = airColor(TEALS[slot], 0.2 + (hashB(b) % 4) * 0.07);
+    drawBuildingPosed(b, litLevel);
+    b.color = own;
+  }
+
+  function drawBuildingPosed(b, litLevel) {
+    if (introT < INTRO && introGrow(b.x + b.w / 2, b.front ? 0.35 : 0) <= 0.01) return;
+    var posed = poseBuilding(b);
+    if (b.demolishing) drawCollapse(b, litLevel);
+    else {
+      var h = builtHeight(b);
+      // the lights come up over a new building's first evening-second
+      var wake = effT - b.born < 1.6 ? clamp01((effT - b.born - 0.25) / 1.3) : 1;
+      if (h > 1) drawBuildingBody(b, h, wake < 1 ? litLevel * wake : litLevel);
+      if (b.rising) drawFloorInFlight(b);
+    }
+    if (posed) ctx.restore();
+  }
+
+  // the storey on its way down to the stack
+  function drawFloorInFlight(b) {
+    var f = floorInFlight(b);
+    var cx = b.x + b.w / 2 + f.dx, cy = f.top + f.h / 2;
+    var w = b.w * f.grow, h = f.h * f.grow;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(f.rot);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = 'rgba(6, 30, 28, 0.28)';      // empty window openings
+    for (var x = -w / 2 + 9; x < w / 2 - 12; x += 17) ctx.fillRect(x, -h * 0.16, 9, h * 0.36);
+    ctx.fillStyle = ORANGE;                       // the safety cordon
+    ctx.fillRect(-w / 2, -h / 2, w, 3);
+    ctx.restore();
+  }
+
+  // the walls go: the finished building, cut into four and let fall
+  function drawCollapse(b, litLevel) {
+    var q = 1 - b.progress;
+    var c = (q - DEMO_FALLS) / (1 - DEMO_FALLS);
+    var held = b.progress;
+    b.progress = 1; b.demolishing = false;        // draw it whole, then slice
+    if (c <= 0) drawBuildingBody(b, b.h, litLevel * (1 - q));
+    else {
+      var N = 4, x0 = b.x - 24, sw = (b.w + 48) / N;
+      var first = craneSide(b) === -1 ? 0 : N - 1;
+      for (var s = 0; s < N; s++) {
+        var late = Math.abs(s - first) * 0.09;
+        var f = clamp01((c - late) / (1 - 3 * 0.09));
+        var drop = (b.h + 90) * f * f;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0 + s * sw - (s === 0 ? 20 : 0), GROUND_Y - b.h - 110, sw + (s === 0 || s === N - 1 ? 20 : 0.6), b.h + 110);
+        ctx.clip();
+        ctx.translate((s - 1.5) * 3 * f, drop);
+        drawBuildingBody(b, b.h, 0);
+        ctx.restore();
+      }
+    }
+    b.progress = held; b.demolishing = true;
+  }
+
+  function drawPops() {
+    ctx.lineCap = 'round';
+    for (var i = 0; i < pops.length; i++) {
+      var p = pops[i], a = easeOutCubic(p.t), z = easeOutCubic(clamp01(p.t * 1.5 - 0.5));
+      ctx.strokeStyle = i % 2 ? ORANGE : BRASS;
+      ctx.lineWidth = 3.2 * (1 - p.t) + 0.6;
+      ctx.beginPath();
+      for (var r = 0; r < 12; r++) {
+        var an = r * Math.PI / 6, l = p.r * (r % 2 ? 0.7 : 1);
+        ctx.moveTo(p.x + Math.cos(an) * l * (0.25 + z * 0.75), p.y + Math.sin(an) * l * (0.25 + z * 0.75));
+        ctx.lineTo(p.x + Math.cos(an) * l * (0.25 + a * 0.75), p.y + Math.sin(an) * l * (0.25 + a * 0.75));
+      }
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+
+  function drawBuildingBody(b, h, litLevel) {
     var top = GROUND_Y - h;
     var i, wd;
 
     litLevel = Math.max(0, Math.min(1, litLevel + (b.litBias || 0)));
 
-    if (STYLE === 'cyberpunk') { drawBuildingCyber(b, top, h, litLevel); return; }
-    if (STYLE === 'steampunk') { drawBuildingSteam(b, top, h, litLevel); return; }
-    if (STYLE === 'solarpunk') { drawBuildingSolar(b, top, h, litLevel); return; }
-    if (STYLE === 'silkpunk')  { drawBuildingSilk(b, top, h, litLevel); return; }
-    if (STYLE === 'artdeco' || STYLE === 'decopunk') { drawBuildingDeco(b, top, h, litLevel); return; }
-    if (STYLE === 'present')   { drawBuildingPresent(b, top, h, litLevel); return; }
-    if (STYLE === 'cassette')  { drawBuildingCassette(b, top, h, litLevel); return; }
-    if (STYLE === 'orbital')   { drawBuildingOrbital(b, top, h, litLevel); return; }
+    if (!posterEra()) {
+      var skin = STYLE === 'cyberpunk' ? drawBuildingCyber : STYLE === 'steampunk' ? drawBuildingSteam
+        : STYLE === 'solarpunk' ? drawBuildingSolar : STYLE === 'silkpunk' ? drawBuildingSilk
+        : STYLE === 'present' ? drawBuildingPresent : STYLE === 'cassette' ? drawBuildingCassette
+        : STYLE === 'orbital' ? drawBuildingOrbital : drawBuildingDeco;
+      skin(b, top, h, litLevel);
+      if (!b.front) drawBackPanes(b, top, h, litLevel);
+      return;
+    }
 
     ctx.fillStyle = b.color;
     ctx.fillRect(b.x, top, b.w, h);
 
-    if (b.windows.length && h > 8) {              // near-row towers get real detail
-      ctx.fillStyle = 'rgba(251, 243, 222, 0.09)';   // lit left flank
-      ctx.fillRect(b.x, top, 2.5, h);
-      ctx.fillStyle = 'rgba(6, 37, 35, 0.28)';       // shaded right flank
-      ctx.fillRect(b.x + b.w - 3, top, 3, h);
-      ctx.fillStyle = 'rgba(6, 30, 28, 0.16)';       // vertical structural striations
-      var fins = Math.max(2, Math.round(b.w / 15));
-      for (var vf = 1; vf < fins; vf++) {
-        ctx.fillRect(b.x + b.w * vf / fins - 0.6, top + 3, 1.2, h - 3);
-      }
-      ctx.fillStyle = calendar.month === 9 ? 'rgba(255,107,61,0.6)' : ACC_BAND[b.accent || 0];
-      ctx.fillRect(b.x, top + 3.5, b.w, 1.6);        // bright crown band
-      ctx.fillStyle = 'rgba(6, 30, 28, 0.4)';        // shaded base plinth
-      ctx.fillRect(b.x, GROUND_Y - 6, b.w, 6);
-    } else if (h > 20) {                          // distant back row: faint relief only
-      ctx.fillStyle = 'rgba(6, 30, 28, 0.10)';
-      var bf = Math.max(2, Math.round(b.w / 18));
-      for (var vb = 1; vb < bf; vb++) ctx.fillRect(b.x + b.w * vb / bf - 0.5, top + 2, 1, h - 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-      ctx.fillRect(b.x, top, b.w, 1.4);
-      var bh2 = Math.abs(Math.floor(b.x * 7.3)) % 4;   // quiet back-row roof variety
-      if (bh2 === 1) {                            // shallow peak
-        ctx.fillStyle = b.color;
+    if (!b.front && h > 20 && b.progress === 1) {    // quiet back-row roof variety
+      var bh2 = Math.abs(Math.floor(b.x * 7.3)) % 4;
+      if (bh2 === 1) {
         ctx.beginPath();
-        ctx.moveTo(b.x, top);
-        ctx.lineTo(b.x + b.w / 2, top - Math.min(13, b.w * 0.2));
-        ctx.lineTo(b.x + b.w, top);
-        ctx.closePath(); ctx.fill();
-      } else if (bh2 === 2) {                     // stepped parapet
-        ctx.fillStyle = b.color;
-        ctx.fillRect(b.x + b.w * 0.28, top - 6, b.w * 0.44, 6);
-      } else if (bh2 === 3) {                     // slim mid fin
-        ctx.fillStyle = b.color;
-        ctx.fillRect(b.x + b.w / 2 - 1, top - 10, 2, 10);
-      }
+        ctx.moveTo(b.x, top); ctx.lineTo(b.x + b.w / 2, top - Math.min(13, b.w * 0.2)); ctx.lineTo(b.x + b.w, top);
+        ctx.fill();
+      } else if (bh2 === 2) {
+        ctx.fillRect(b.x + b.w * 0.2, top - 9, b.w * 0.6, 10);
+        ctx.fillRect(b.x + b.w * 0.38, top - 16, b.w * 0.24, 8);
+      } else if (bh2 === 3) ctx.fillRect(b.x + b.w / 2 - 1, top - 22, 2, 23);
     }
+    if (h > 8) drawFacade(b, top, h, litLevel);
 
     // a burnt-orange safety cordon crowns any works in progress, and the
     // risen portion shows its floors going in
@@ -7298,61 +8021,6 @@
         ctx.beginPath(); ctx.arc(sx, sy2, 2, 0, Math.PI * 2); ctx.fill();
       }
     }
-
-    // ---- glazed facade: ribbon windows grouped into floor bands, crisp
-    // glass with ONE soft grouped glow (no more fuzzy per-dot halos) ----
-    var wy;
-    var wk = Math.max(0.72, CITY_K);
-    var cw = 5.2 * wk, ch = 8.4 * wk;
-    if (b._rowsFor !== b.windows) {               // cache floor extents per pane set
-      var mm = {};
-      for (i = 0; i < b.windows.length; i++) {
-        wd = b.windows[i];
-        var ky = Math.round(wd.y);
-        if (!mm[ky]) mm[ky] = [wd.x, wd.x];
-        else { if (wd.x < mm[ky][0]) mm[ky][0] = wd.x; if (wd.x > mm[ky][1]) mm[ky][1] = wd.x; }
-      }
-      b._rows = [];
-      for (var kk in mm) b._rows.push({ y: parseInt(kk, 10), x0: mm[kk][0], x1: mm[kk][1] });
-      b._rowsFor = b.windows;
-    }
-
-    ctx.fillStyle = 'rgba(5, 26, 24, 0.55)';      // recessed floor glazing bands
-    for (i = 0; i < b._rows.length; i++) {
-      wy = GROUND_Y + b._rows[i].y;
-      if (wy < top + 6) continue;
-      ctx.fillRect(b._rows[i].x0 - cw / 2 - 1.5, wy - ch / 2 - 1,
-                   (b._rows[i].x1 - b._rows[i].x0) + cw + 3, ch + 2);
-    }
-
-    var litPath = new Path2D(), litAccent = new Path2D(), unlit = new Path2D();
-    var anyGlow = false;
-    for (i = 0; i < b.windows.length; i++) {
-      wd = b.windows[i];
-      wy = GROUND_Y + wd.y;
-      if (wy < top + 6) continue;                 // above the built portion
-      var lit = (wd.threshold < litLevel) !== (wd.flickUntil > effT);
-      var rx = wd.x - cw / 2, ry = wy - ch / 2;
-      if (lit) { anyGlow = true; (wd.accent ? litAccent : litPath).rect(rx, ry, cw, ch); }
-      else unlit.rect(rx, ry, cw, ch);
-    }
-    ctx.fillStyle = 'rgba(24, 66, 60, 0.7)';      // dark unlit panes
-    ctx.fill(unlit);
-    var bloom = (reducedMotion.matches || !anyGlow) ? 0 : 6 * wk;
-    ctx.shadowBlur = bloom;
-    ctx.shadowColor = calendar.month === 9 ? ORANGE : BRASS;
-    ctx.fillStyle = calendar.month === 9 ? '#FFD98A' : '#FFE196';   // warm lit glass
-    ctx.fill(litPath);
-    ctx.shadowColor = ORANGE;
-    ctx.fillStyle = '#FFC08A';
-    ctx.fill(litAccent);
-    ctx.shadowBlur = 0;
-
-    if (b.door && h > 26) {
-      ctx.fillStyle = ORANGE;
-      ctx.fillRect(b.x + Math.round(b.w / 2) - 7, GROUND_Y - 20, 14, 20);
-    }
-    if (b.canopy && b.progress === 1 && h > 40) drawCanopy(b);
   }
 
   /* ---------------- the Nazarban House ---------------------------------
@@ -7413,7 +8081,9 @@
 
   function drawNazarbanCrest(b, litLevel) {
     if (b.progress <= 0) return;
-    var h = b.h * easeOutCubic(b.progress);
+    if (introT < INTRO && introGrow(b.x + b.w / 2, 0.35) <= 0.01) return;
+    var posed = poseBuilding(b);
+    var h = b.h;
     var top = GROUND_Y - h;
     var lit = Math.max(0, Math.min(1, litLevel + (b.litBias || 0)));
     var night = lit > 0.5;
@@ -7453,6 +8123,7 @@
     }
 
     if (h > 40) drawNazarbanSign(b, top, night, pal);
+    if (posed) ctx.restore();
   }
 
   /* ---------------- Googie neon signage, aircars, ringed planet ---------- */
@@ -7542,36 +8213,47 @@
       var ac = aircars[i];
       if (!ac.active) continue;
       var d = ac.dir;
-      var x = ac.x, y = ac.y + Math.sin(effT * 1.8 + ac.lane) * 3;
-      var tone = AIRCAR_TONES[ac.tone];
-      if (STYLE !== 'atompunk') { drawAircarEra(STYLE, x, y, d, litLevel > 0.5); continue; }
-      ctx.fillStyle = tone.glow;                  // ion trail
-      ctx.globalAlpha = 0.45;
-      ctx.beginPath();
-      ctx.moveTo(x - d * 18, y - 2); ctx.lineTo(x - d * 52, y);
-      ctx.lineTo(x - d * 18, y + 3); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = tone.body;                  // swept tail fin
-      ctx.beginPath();
-      ctx.moveTo(x - d * 12, y - 1); ctx.lineTo(x - d * 23, y - 12);
-      ctx.lineTo(x - d * 8, y - 1); ctx.closePath(); ctx.fill();
-      ctx.beginPath();                            // teardrop body
-      ctx.moveTo(x + d * 25, y);
-      ctx.quadraticCurveTo(x, y - 7.5, x - d * 20, y - 3);
-      ctx.quadraticCurveTo(x - d * 25, y + 1, x - d * 19, y + 5.5);
-      ctx.quadraticCurveTo(x, y + 7, x + d * 25, y);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = tone.accent;                // chrome belt
-      ctx.fillRect(Math.min(x - d * 19, x + d * 22), y + 1.4, 41, 1.3);
-      ctx.fillStyle = 'rgba(63,224,216,0.5)';     // bubble canopy
-      ctx.beginPath(); ctx.ellipse(x + d * 5, y - 2.5, 8, 5, 0, Math.PI, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = CREAM_HI; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(x + d * 5, y - 2.5, 8, 5, 0, Math.PI, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = ORANGE;                     // nose light
-      ctx.beginPath(); dotPath(x + d * 23, y, 1.4); ctx.fill();
-      ctx.fillStyle = GLOW_CYAN;                  // underglow jets
-      ctx.beginPath(); dotPath(x - d * 6, y + 5, 2); dotPath(x + d * 8, y + 5, 2); ctx.fill();
+      var sweep = effT * 0.85 + ac.lane * 1.9;
+      var x = ac.x, y = ac.y + Math.sin(sweep) * 13;
+      ctx.save();                                 // nose follows the swoop
+      ctx.translate(x, y);
+      ctx.rotate(Math.cos(sweep) * 0.17 * d);
+      ctx.translate(-x, -y);
+      drawAircar(ac, x, y, d, litLevel);
+      ctx.restore();
     }
+  }
+
+  function drawAircar(ac, x, y, d, litLevel) {
+    var tone = AIRCAR_TONES[ac.tone];
+    if (STYLE !== 'atompunk') { drawAircarEra(STYLE, x, y, d, litLevel > 0.5); return; }
+    var burn = 1 + 0.35 * Math.sin(effT * 21 + ac.lane);
+    ctx.fillStyle = tone.glow;                  // ion trail
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(x - d * 18, y - 2); ctx.lineTo(x - d * (20 + 38 * burn), y);
+    ctx.lineTo(x - d * 18, y + 3); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = tone.body;                  // swept tail fin
+    ctx.beginPath();
+    ctx.moveTo(x - d * 12, y - 1); ctx.lineTo(x - d * 23, y - 12);
+    ctx.lineTo(x - d * 8, y - 1); ctx.closePath(); ctx.fill();
+    ctx.beginPath();                            // teardrop body
+    ctx.moveTo(x + d * 25, y);
+    ctx.quadraticCurveTo(x, y - 7.5, x - d * 20, y - 3);
+    ctx.quadraticCurveTo(x - d * 25, y + 1, x - d * 19, y + 5.5);
+    ctx.quadraticCurveTo(x, y + 7, x + d * 25, y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = tone.accent;                // chrome belt
+    ctx.fillRect(Math.min(x - d * 19, x + d * 22), y + 1.4, 41, 1.3);
+    ctx.fillStyle = 'rgba(63,224,216,0.5)';     // bubble canopy
+    ctx.beginPath(); ctx.ellipse(x + d * 5, y - 2.5, 8, 5, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = CREAM_HI; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(x + d * 5, y - 2.5, 8, 5, 0, Math.PI, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ORANGE;                     // nose light
+    ctx.beginPath(); dotPath(x + d * 23, y, 1.4); ctx.fill();
+    ctx.fillStyle = GLOW_CYAN;                  // underglow jets
+    ctx.beginPath(); dotPath(x - d * 6, y + 5, 2); dotPath(x + d * 8, y + 5, 2); ctx.fill();
   }
 
   // a distant ringed planet low in the night sky
@@ -7603,17 +8285,625 @@
     ctx.globalAlpha = 1;
   }
 
+  /* ---------------- the poster ------------------------------------------
+     The art direction in one place: a cut-paper travel poster of 1958.
+     The sky is a set of flat rings rising off the horizon, the metropolis
+     stands behind the town in layers that take the colour of the air, and
+     Main Street fills its gaps with shops, hoardings and paper trees. All
+     of it is dressing: it draws on its own rng stream and never touches
+     the plan, so a seed keeps its lots, its census and its landmarks. */
+
+  var rng9 = mulberry32(seed ^ 0x1F83D9AB);
+
+  // zenith, middle, horizon for each stop on the dial
+  var POSTER_SKY = [
+    ['#0A0F30', '#122A54', '#23607A'], ['#CF5F52', '#F2935F', '#FFDDA0'],
+    ['#E6A878', '#F5CC9A', '#FFF0D0'], ['#E2AC72', '#F3CF9C', '#FFF6DE'],
+    ['#DE9058', '#F3B87C', '#FFE6B4'], ['#3B2A62', '#B24A68', '#FFA055'],
+    ['#191B4E', '#51357E', '#EC7468'], ['#0B1033', '#17305F', '#2B6F86']
+  ].map(function (row) { return row.map(hexToRgb); });
+  var GLOW_X = [430, 300, 460, 800, 1150, 1110, 1240, 800];
+  var air = { zen: [0, 0, 0], mid: [0, 0, 0], hor: [0, 0, 0], x: 800, key: '' };
+  var farG = -1;                                  // how much of the metropolis is up
+
+  function hourSky(i) {
+    if (STYLE === 'atompunk') return POSTER_SKY[i];
+    var sky = TIMES[i].skyRgb, lum = (sky[0] * 0.3 + sky[1] * 0.59 + sky[2] * 0.11) / 255;
+    var low = i === 1 || i === 5 ? mixRgb(sky, hexToRgb(i === 1 ? CREAM_HI : ORANGE), 0.55)
+      : lum > 0.45 ? mixRgb(sky, CREAMHI_RGB, 0.6)
+      : mixRgb(sky, mixRgb(hexToRgb(TEALS[1]), CREAMHI_RGB, 0.18), 0.6);
+    return [mixRgb(sky, TRIM_RGB, lum > 0.45 ? 0.17 : 0.34), sky, low];
+  }
+
+  function mixAir() {
+    var i, k, w, sum = 0, out = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (i = 0; i < 8; i++) {
+      w = timeLevel[i];
+      if (w <= 0.001) continue;
+      sum += w;
+      var h = hourSky(i);
+      for (k = 0; k < 9; k++) out[k / 3 | 0][k % 3] += h[k / 3 | 0][k % 3] * w;
+    }
+    var ecl = eclipseCover();
+    for (k = 0; k < 3; k++) {
+      for (i = 0; i < 3; i++) out[k][i] /= sum;
+      for (i = 1; i < 4; i++) {
+        if (weatherLevel[i] > 0.001) out[k] = mixRgb(out[k], WEATHERS[i].tintRgb, WEATHERS[i].amt * weatherLevel[i] * (k === 2 ? 0.7 : 1));
+      }
+      if (ecl > 0.01) out[k] = mixRgb(out[k], [42, 52, 56], ecl * (0.8 - k * 0.15));
+    }
+    air.zen = out[0]; air.mid = out[1]; air.hor = out[2];
+    var p = ((skyP.x % 8) + 8) % 8, a = Math.floor(p) % 8, f = easeInOut(p - Math.floor(p));
+    air.x = GLOW_X[a] + (GLOW_X[(a + 1) % 8] - GLOW_X[a]) * f;
+    air.key = rgbStr(air.zen) + rgbStr(air.mid) + rgbStr(air.hor);
+  }
+
+  function ringColor(f) {
+    return rgbStr(f < 0.5 ? mixRgb(air.zen, air.mid, f * 2) : mixRgb(air.mid, air.hor, f * 2 - 1));
+  }
+
+  // anything that only changes with the light is painted to a sheet once
+  var sheets = {};
+  // a graphics reset (sleep, a driver hiccup) wipes every stored painting:
+  // when the browser hands the canvas back, paint them all afresh
+  canvas.addEventListener('contextrestored', function () {
+    for (var k in sheets) sheets[k].key = '';
+    bgSheetKey = ''; scanPattern = null; styleCache = {};
+    if (window.MUNICITRON_ISO) window.MUNICITRON_ISO.forget();
+  });
+
+  function sheet(name, key, paint) {
+    var s = sheets[name] || (sheets[name] = { c: document.createElement('canvas'), key: '' });
+    key += '|' + canvas.width + 'x' + canvas.height + '|' + VIEW_H + '|' + GROUND_Y;
+    if (s.key !== key) {
+      s.key = key;
+      if (s.c.width !== canvas.width || s.c.height !== canvas.height) {
+        s.c.width = canvas.width; s.c.height = canvas.height;
+      }
+      var main = ctx;
+      ctx = s.c.getContext('2d');
+      ctx.setTransform(canvas.width / (VIEW_W + 80), 0, 0, canvas.height / VIEW_H, 0, 0);
+      ctx.clearRect(0, 0, VIEW_W + 80, VIEW_H);
+      ctx.translate(40, 0);
+      paint();
+      ctx = main;
+    }
+    ctx.drawImage(s.c, -40, 0, VIEW_W + 80, VIEW_H);
+  }
+
+  var RINGS = [610, 505, 412, 328, 250, 178, 112];
+  function drawPosterSky() {
+    ctx.fillStyle = ringColor(0);                 // the overscan the camera can see
+    ctx.fillRect(-120, -60, VIEW_W + 240, VIEW_H + 60);
+    sheet('sky', air.key + '|' + Math.round(air.x), function () {
+      ctx.fillStyle = ringColor(0);
+      ctx.fillRect(-40, 0, VIEW_W + 80, VIEW_H);
+      for (var i = 0; i < RINGS.length; i++) {
+        ctx.fillStyle = ringColor((i + 1) / RINGS.length);
+        ctx.beginPath();
+        ctx.ellipse(air.x, GROUND_Y - 6, RINGS[i] * 1.75 + 90, RINGS[i] * SKY_K, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  /* the metropolis: two ranks of distant towers, tallest downtown */
+  var FAR = (function () {
+    var ranks = [], core = 420 + rng9() * 760, core2 = (core + 560 + rng9() * 240) % VIEW_W;
+    for (var r = 0; r < 2; r++) {
+      var row = [], x = -60;
+      while (x < VIEW_W + 60) {
+        var w = (r ? 30 : 24) + rng9() * (r ? 42 : 34);
+        var mid = x + w / 2;
+        var lift = Math.exp(-Math.pow((mid - core) / 230, 2)) + 0.62 * Math.exp(-Math.pow((mid - core2) / 170, 2));
+        row.push({ x: x, w: w, h: (r ? 88 : 118) + rng9() * (r ? 74 : 92) + lift * (r ? 96 : 172),
+                   kind: Math.floor(rng9() * 8), late: rng9(), seed: Math.floor(rng9() * 9999) });
+        x += w + (rng9() < 0.3 ? 5 + rng9() * 14 : -2);
+      }
+      ranks.push(row);
+    }
+    return ranks;
+  })();
+
+  function anyRgb(c) { return c.charAt(0) === '#' ? hexToRgb(c) : c.match(/[\d.]+/g).map(Number); }
+
+  // things turn the colour of the air they stand in: cream at noon, rose
+  // at dusk (the warm horizon alone would turn teal to olive)
+  function airColor(teal, depth) {
+    var c = anyRgb(teal);
+    var lum = (air.mid[0] * 0.3 + air.mid[1] * 0.59 + air.mid[2] * 0.11) / 255;
+    return rgbStr(mixRgb(c, mixRgb(air.hor, air.mid, lum > 0.62 ? 0.25 : lum > 0.42 ? 0.25 + (0.62 - lum) * 3 : 0.85), Math.min(0.92, depth * 1.12)));
+  }
+
+  // cheap repeatable noise for "is this pane lit"
+  function speck(a, b) {
+    var n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  }
+
+  function drawFarTower(t, h) {
+    var x = t.x, w = t.w, y = GROUND_Y - h, c = x + w / 2, k = Math.min(1, h / 160);
+    ctx.fillRect(x, y, w, h);
+    if (t.kind === 1) {                           // setbacks and a needle
+      ctx.fillRect(x + w * 0.18, y - 13 * k, w * 0.64, 14 * k);
+      ctx.fillRect(x + w * 0.34, y - 24 * k, w * 0.32, 12 * k);
+      ctx.fillRect(c - 0.9, y - 54 * k, 1.8, 32 * k);
+    } else if (t.kind === 2) {                    // dome
+      ctx.beginPath(); ctx.ellipse(c, y + 0.5, w * 0.42, w * 0.38 * k, 0, Math.PI, 0); ctx.fill();
+      ctx.fillRect(c - 0.7, y - w * 0.38 * k - 13 * k, 1.4, 14 * k);
+    } else if (t.kind === 3) {                    // one long slope
+      ctx.beginPath(); ctx.moveTo(x, y + 0.5); ctx.lineTo(x + w, y + 0.5); ctx.lineTo(t.seed % 2 ? x : x + w, y - 22 * k); ctx.fill();
+    } else if (t.kind === 4) {                    // a restaurant in the sky
+      ctx.fillRect(c - 2, y - 40 * k, 4, 41 * k);
+      ctx.beginPath(); ctx.ellipse(c, y - 38 * k, w * 0.52, 4.2 * k, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(c - 0.6, y - 60 * k, 1.2, 22 * k);
+    } else if (t.kind === 5) {                    // vault
+      ctx.beginPath(); ctx.ellipse(c, y + 0.5, w / 2, 15 * k, 0, Math.PI, 0); ctx.fill();
+    } else if (t.kind === 6) {                    // twin fins
+      ctx.fillRect(x + w * 0.16, y - 17 * k, 3, 18 * k);
+      ctx.fillRect(x + w * 0.84 - 3, y - 17 * k, 3, 18 * k);
+    }
+  }
+
+  function drawFarCity(litLevel) {
+    var g = farG < 0 ? 1 : farG, lit = Math.round(litLevel * 24) / 24;
+    var dark = outage.phase === 1;
+    for (var r = 0; r < 2; r++) {
+      ctx.save();
+      ctx.translate(parX * (r ? 0.16 : 0.08), 0);
+      sheet('far' + r, air.key + STYLE + lit + '|' + Math.round(g * 90) + dark, function () {
+        var n = r;
+        for (var i = 0; i < FAR[n].length; i++) {
+          var t = FAR[n][i];
+          var up = easeOutBack(clamp01(g * 1.9 - t.late * 0.9));
+          if (up <= 0.02) continue;
+          var h = t.h * CITY_K * (0.34 + 0.66 * up);
+          ctx.fillStyle = airColor(TEALS[t.seed % 2], (n ? 0.5 : 0.7) + (t.seed % 5) * 0.022);
+          drawFarTower(t, h);
+          // windows: pinpricks by day, lights by night
+          var step = n ? 7 : 6, top = GROUND_Y - h + 9;
+          ctx.fillStyle = lit > 0.5 ? glowRGBA(BRASS, n ? 0.72 : 0.5) : glowRGBA(CREAM_HI, n ? 0.34 : 0.22);
+          if (dark) continue;
+          for (var wy = top; wy < GROUND_Y - 60 * CITY_K; wy += step + 3) {
+            for (var wx = t.x + 5; wx < t.x + t.w - 5; wx += step) {
+              if (speck(t.seed + wx * 0.31, wy - top) < 0.08 + lit * 0.34) ctx.fillRect(wx, wy, 2.2, 3.4);
+            }
+          }
+        }
+      });
+      ctx.restore();
+    }
+  }
+
+  // clouds of the period: a stack of paper lozenges, sliding on each other
+  function drawPosterClouds(storm, disc) {
+    var t = reducedMotion.matches ? 0 : effT;
+    var lum = (air.mid[0] * 0.3 + air.mid[1] * 0.59 + air.mid[2] * 0.11) / 255;
+    for (var i = 0; i < clouds.length; i++) {
+      var cl = clouds[i], near = clamp01((cl.s - 0.4) / 1.6);
+      var y = 44 + cl.fy * (GROUND_Y - 220) + Math.sin(t * 0.21 + cl.ph) * 3 * cl.s;
+      var x = cl.x + parX * near * 0.5, w = cl.wide * 1.12, h = 13 * cl.s + 3;
+      if (disc) {                                 // drift under the sun, never over its face
+        var over = clamp01(1.5 - Math.abs(x + w * 0.5 - disc.x) / (w * 0.5 + disc.r)) *
+                   clamp01(2.4 - Math.abs(y - disc.y) / disc.r);
+        y += (disc.y + disc.r * 0.9 + h - y) * easeInOut(clamp01(over * 1.4));
+      }
+      var pale = mixRgb(air.hor, CREAMHI_RGB, lum > 0.5 ? 0.75 : 0.3);
+      var col = mixRgb(air.mid, pale, (lum > 0.5 ? 0.5 : 0.2) + near * (lum > 0.5 ? 0.45 : 0.26));
+      col = mixRgb(col, storm, 0.8 * Math.max(weatherLevel[1], weatherLevel[2]));
+      ctx.fillStyle = rgbStr(col);
+      ctx.beginPath();
+      for (var k = 0; k < 4; k++) {
+        var kw = w * [0.72, 1, 0.8, 0.4][k];
+        var kx = x + w * [0.2, 0, 0.26, 0.42][k] + Math.sin(t * 0.17 + k * 1.9 + cl.ph) * 9 * cl.s;
+        var ky = y - h * [-0.86, 0, 0.86, 1.72][k];
+        if (ctx.roundRect) ctx.roundRect(kx, ky, kw, h, h / 2); else ctx.rect(kx, ky, kw, h);
+      }
+      ctx.fill();
+    }
+  }
+
+  // bite a round piece out of whatever is drawn next (the crescent moon,
+  // the eclipse) — the sky behind is no longer one colour to paint over
+  function biteOut(x, y, r) {
+    ctx.beginPath();
+    ctx.rect(-200, -200, VIEW_W + 400, VIEW_H + 400);
+    ctx.arc(x, y, r, 0, Math.PI * 2, true);
+    ctx.clip('evenodd');
+  }
+
+  /* ---------------- facades --------------------------------------------
+     Five ways to hang a wall in 1958: a curtain grid, ribbon windows,
+     vertical fins, coloured spandrel panels and a hotel of balconies.
+     Every pane is a flat piece of paper; light comes from the left and
+     falls off in one hard edge. */
+
+  function tone(hex, depth) { return depth ? airColor(hex, depth) : hex; }
+
+  function paneLit(b, r, c, x, litLevel) {
+    if (outage.phase === 1 || (outage.phase === 2 && x > outage.frontX)) return false;
+    var id = hashB(b) % 997 + r * 7.7 + c * 31.3;
+    // each household keeps its own hours: a pane reconsiders now and then
+    var turn = b.front && !reducedMotion.matches ? Math.floor(effT / 46 + speck(id, 3)) : 0;
+    return speck(id, turn) < (litLevel < 0.3 ? 0.05 : litLevel * 0.62);
+  }
+
+  // the ages whose towers wear these walls (the rest have their own)
+  function posterEra() {
+    return STYLE === 'atompunk' || STYLE === 'dieselpunk' || STYLE === 'clockpunk' || STYLE === 'biopunk' || STYLE === 'nanopunk';
+  }
+
+  function drawFacade(b, top, h, litLevel) {
+    var id = hashB(b), kind = b.nazarban ? 2 : id % 5, depth = b.front ? 0 : 0.2 + (id % 4) * 0.07;
+    var k = Math.max(0.72, CITY_K), night = litLevel > 0.5, r, c, x, y;
+    var base = (b.front ? 34 : 14) * k;           // the shops, or whatever hides behind them
+    var crown = (b.nazarban ? 40 : b.clock ? 42 : 13) * k;
+    var glass = tone(mixHex(TEALS[1], TEAL_TRIM, 0.62), depth);
+    var pale = tone(mixHex(TEALS[1], CREAM_HI, 0.3), depth);
+    var warm = tone(night ? '#FFD98A' : mixHex(CREAM_HI, BRASS, 0.25), depth * 0.35);
+    var slab = tone(mixHex(TEALS[1], CREAM_HI, 0.62), depth);
+    var pad = Math.max(5, b.w * 0.09), inW = b.w - pad * 2;
+
+    // how the wall divides
+    var rowH = [17, 20, 27, 22, 21][kind] * k, colW = [11, 14, 12, 17, 24][kind] * k;
+    var rows = Math.max(1, Math.floor((b.h - base - crown) / rowH));
+    var cols = Math.max(2, Math.round(inW / colW));
+    rowH = (b.h - base - crown) / rows; colW = inW / cols;
+    var shown = Math.min(rows, Math.floor((h - base - 4) / rowH));
+    var x0 = b.x + pad, yb = GROUND_Y - base;
+    var spare = [ORANGE, BRASS, slab, pale];
+
+    if (shown > 0 && (kind === 0 || kind === 3)) {   // the wall sheet behind the panes
+      ctx.fillStyle = kind === 3 ? slab : pale;
+      ctx.fillRect(x0 - 1.5, yb - shown * rowH - 1, inW + 3, shown * rowH + 1);
+    }
+    for (r = 0; r < shown; r++) {
+      y = yb - (r + 1) * rowH;
+      if (kind === 1) {                           // ribbon: one long pane per floor
+        ctx.fillStyle = slab;
+        ctx.fillRect(b.x, y + rowH * 0.72, b.w, 2.2 * k);
+        ctx.fillStyle = glass;
+        ctx.fillRect(x0 - pad * 0.5, y + rowH * 0.18, inW + pad, rowH * 0.54);
+      } else if (kind === 4) {                    // balconies
+        ctx.fillStyle = glass;
+        for (c = 0; c < cols; c++) ctx.fillRect(x0 + c * colW + 2, y + rowH * 0.2, colW - 4, rowH * 0.62);
+      } else if (kind !== 3) {
+        ctx.fillStyle = glass;
+        for (c = 0; c < cols; c++) ctx.fillRect(x0 + c * colW + 1, y + 1.5, colW - 2, rowH - (kind === 2 ? 5 : 3));
+      } else {
+        for (c = 0; c < cols; c++) {              // spandrels: about one in three is colour
+          var s = speck(id % 97 + r * 3.1, c * 5.7 + 1);
+          ctx.fillStyle = s < 0.34 ? tone(spare[Math.floor(s * 11.7) % 4], depth) : glass;
+          ctx.fillRect(x0 + c * colW + 1, y + 1, colW - 2, rowH - 2);
+        }
+      }
+      ctx.fillStyle = warm;                       // whoever is in
+      for (c = 0; c < cols; c++) {
+        x = x0 + c * colW;
+        if (!paneLit(b, r, c, x, litLevel)) continue;
+        if (kind === 0) ctx.fillRect(x + 1, y + 1.5, colW - 2, rowH - 3);
+        else if (kind === 1) ctx.fillRect(x + 1, y + rowH * 0.18, colW - 1.5, rowH * 0.54);
+        else if (kind === 2) ctx.fillRect(x + 1, y + 1.5, colW - 2, rowH - 5);
+        else if (kind === 3) { if (speck(id % 97 + r * 3.1, c * 5.7 + 1) >= 0.34) ctx.fillRect(x + 2.5, y + 2.5, colW - 5, rowH - 5); }
+        else ctx.fillRect(x + 2, y + rowH * 0.2, colW - 4, rowH * 0.62);
+      }
+      if (kind === 4) {                           // rails and their coloured fronts
+        for (c = 0; c < cols; c++) {
+          ctx.fillStyle = (r + c + id) % 3 ? slab : tone(id % 2 ? ORANGE : BRASS, depth);
+          ctx.fillRect(x0 + c * colW, y + rowH * 0.6, colW - 2, rowH * 0.26);
+        }
+      }
+    }
+    if (kind === 2 && shown > 0) {                // fins run the whole height
+      ctx.fillStyle = slab;
+      for (c = 0; c <= cols; c++) ctx.fillRect(x0 + c * colW - 1, yb - shown * rowH - 3, 2, shown * rowH + 3);
+    }
+    if (h >= b.h - 1) {                           // coping
+      ctx.fillStyle = tone(b.front ? [BRASS, CREAM_HI, ORANGE][id % 3] : CREAM_HI, depth);
+      ctx.fillRect(b.x, top + (b.cap ? 7 : 0), b.w, 2.4);
+    }
+
+    if (b.front && h > base) drawShopfront(b.x, b.w, base, id, night, 0);
+
+    ctx.fillStyle = 'rgba(4, 26, 26, ' + (b.front ? 0.24 : 0.13) + ')';   // the shaded side
+    ctx.beginPath();
+    ctx.moveTo(b.x + b.w * 0.74, top); ctx.lineTo(b.x + b.w, top);
+    ctx.lineTo(b.x + b.w, GROUND_Y); ctx.lineTo(b.x + b.w * 0.74, GROUND_Y);
+    ctx.fill();
+  }
+
+  // plate glass, a fascia and a striped awning
+  function drawShopfront(x, w, h, id, night, pick) {
+    var top = GROUND_Y - h, stripe = [ORANGE, BRASS, TEALS[1], ORANGE][(id + pick) % 4];
+    var lights = night && outage.phase !== 1, i;
+    var trim = night ? mixHex(CREAM_HI, TEALS[0], 0.24) : CREAM_HI;
+    ctx.fillStyle = trim;                         // fascia
+    ctx.fillRect(x, top, w, h);
+    ctx.fillStyle = lights ? '#FFD98A' : mixHex(TEALS[1], CREAM_HI, 0.42);
+    ctx.fillRect(x + 4, top + h * 0.34, w - 8, h * 0.56);
+    ctx.fillStyle = TEAL_TRIM;                    // mullions, the door, the sill
+    var bays = Math.max(2, Math.round(w / 21));
+    for (i = 1; i < bays; i++) ctx.fillRect(x + 4 + (w - 8) * i / bays - 0.8, top + h * 0.34, 1.6, h * 0.56);
+    ctx.fillRect(x + 4 + (w - 8) * (id % bays) / bays + 3, top + h * 0.46, (w - 8) / bays - 6, h * 0.54);
+    ctx.fillRect(x, GROUND_Y - 3, w, 3);
+    var n = Math.max(4, Math.round(w / 9)), sw = (w + 4) / n, ay = top + h * 0.2, ah = h * 0.27;
+    for (i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 ? trim : night ? mixHex(stripe, TEALS[0], 0.16) : stripe;
+      ctx.beginPath();
+      ctx.rect(x - 2 + i * sw, ay, sw + 0.3, ah);
+      ctx.arc(x - 2 + (i + 0.5) * sw, ay + ah, sw / 2, 0, Math.PI);
+      ctx.fill();
+    }
+  }
+
+  // the other ages keep their own towers; their back rows get lit windows
+  // cut to the period: gas-lit arches, deco slots, office ribbons
+  var BACK_PANES = {                              // width, height, column, storey
+    steampunk: [5, 8, 13, 18], artdeco: [3, 15, 9, 21], decopunk: [3, 15, 9, 21],
+    cassette: [9, 6, 12, 13], cyberpunk: [4, 3, 8, 9], present: [11, 9, 12.5, 12],
+    solarpunk: [7, 10, 16, 21], silkpunk: [6, 7, 13, 17], orbital: [14, 5, 18, 15]
+  };
+  function drawBackPanes(b, top, h, litLevel) {
+    var P = BACK_PANES[STYLE];
+    if (!P || h < 40) return;
+    var k = Math.max(0.72, CITY_K), pw = P[0] * k, ph = P[1] * k, dy = P[3] * k, id = hashB(b);
+    var n = Math.max(1, Math.floor((b.w - 12) / (P[2] * k))), dx = (b.w - 12) / n;
+    var y0 = top + (STYLE === 'artdeco' || STYLE === 'decopunk' ? Math.min(h * 0.4, 78) + 9 : 16 * k), r = 0;
+    var glass = airColor(mixHex(TEALS[2], TEAL_TRIM, 0.4), 0.26), warm = airColor(litLevel > 0.5 ? mixHex(BRASS, CREAM_HI, 0.35) : CREAM_HI, 0.12);
+    var neon = [NEON_CYAN, NEON_PINK, BRASS];
+    for (var y = y0; y < GROUND_Y - 20 * k; y += dy, r++) {
+      for (var c = 0; c < n; c++) {
+        var x = b.x + 6 + (c + 0.5) * dx - pw / 2, lit = paneLit(b, r, c, x, litLevel);
+        if (STYLE === 'cyberpunk' && !lit) continue;
+        ctx.fillStyle = !lit ? glass : STYLE === 'cyberpunk' ? neon[(id + r) % 3] : warm;
+        if (STYLE === 'steampunk') { ctx.beginPath(); ctx.arc(x + pw / 2, y + pw / 2, pw / 2, Math.PI, 0); ctx.rect(x, y + pw / 2 - 0.3, pw, ph - pw / 2); ctx.fill(); }
+        else ctx.fillRect(x, y, pw, ph);
+      }
+    }
+  }
+
+  /* ---------------- Main Street ----------------------------------------
+     The plazas and the lots nobody has bought yet used to stand empty.
+     A low parade of shops fills them, one door at a time as the town
+     grows, with a painted hoarding where a landmark is still promised. */
+
+  var SHOPS = [], TREES = [], PYLONS = [];
+  (function () {
+    function near(x, at, half) { return Math.abs(x - at) < half; }
+    // the welcome sign sidles off anyone else's billboard
+    var hello = welcome.x, bestHi = 1e9;
+    for (var wx = LAND_L + 84; wx < LAND_R - 84; wx += 6) {
+      var toll = Math.abs(wx - hello) * 0.01;
+      if (near(wx, driveIn.x, 136)) toll += 9;
+      if (near(wx, park.x, 116)) toll += 6;
+      if (river && near(wx, river.x, river.half + 40)) toll += 9;
+      for (var wl = 0; wl < 3; wl++) if (near(wx, landmarks[wl].x, 134)) toll += 9;
+      if (toll < bestHi) { bestHi = toll; welcome.x = wx; }
+    }
+    // the House of the Future finds a plot with nothing else on it
+    var home = futureHouse.x, bestHome = 1e9;
+    for (var fx = LAND_L + 60; fx < LAND_R - 60; fx += 10) {
+      var cost = Math.abs(fx - home) * 0.01;
+      if (near(fx, driveIn.x, 118)) cost += 9;
+      if (near(fx, park.x, 112)) cost += 8;
+      if (near(fx, welcome.x, 126)) cost += 9;
+      if (near(fx, kiosk.x, 70)) cost += 8;
+      if (river && near(fx, river.x, river.half + 52)) cost += 9;
+      for (var fl = 0; fl < 3; fl++) if (near(fx, landmarks[fl].x, 108)) cost += 9;
+      if (cost < bestHome) { bestHome = cost; futureHouse.x = fx; }
+    }
+    if (bestHome > 7.9) futureHouse.x = -400;     // no plot left: tomorrow was built elsewhere
+    var x = LAND_L > 0 ? LAND_L + 6 : -30, end = LAND_R < VIEW_W ? LAND_R - 6 : VIEW_W + 30, i;
+    while (x < end) {
+      var w = 44 + rng9() * 46, mid = x + w / 2, kind = Math.floor(rng9() * 5), tall = 40 + rng9() * 40;
+      var hue = Math.floor(rng9() * 6), late = rng9(), gap = rng9();
+      var skip = (river && near(mid, river.x, river.half + w / 2 + 8)) ||
+                 near(mid, park.x, 62 + w / 2) || near(mid, driveIn.x, 58 + w / 2) || x + w > end;
+      for (i = 0; i < 3; i++) if (near(mid, landmarks[i].x, 56 + w / 2)) skip = true;
+      if (!skip) SHOPS.push({ x: x, w: w, h: tall, kind: kind, hue: hue, late: late });
+      x += skip ? 12 : w + (gap < 0.25 ? 16 : 1);
+    }
+    // street trees keep clear of anything with writing on it
+    for (x = Math.max(24, LAND_L + 20); x < Math.min(VIEW_W - 20, LAND_R - 16); x += 52 + rng9() * 74) {
+      var t = { x: x, h: 34 + rng9() * 34, kind: Math.floor(rng9() * 3), hue: rng9(), ph: rng9() * 6 };
+      var clash = near(x, welcome.x, 92) || near(x, kiosk.x, 34) || near(x, futureHouse.x, 50) ||
+                  near(x, driveIn.x, 72) || (river && near(x, river.x, river.half + 12)) || near(x, park.x, 30);
+      for (i = 0; i < 3; i++) if (near(x, landmarks[i].x, 62)) clash = true;
+      if (!clash) TREES.push(t);
+    }
+    for (var side = -1; side < 2; side += 2) {    // and flank the park
+      TREES.push({ x: park.x + side * 70, h: 62, kind: 0, hue: 0.4, ph: side });
+      TREES.push({ x: park.x + side * 88, h: 46, kind: 2, hue: 0.7, ph: side + 2 });
+    }
+    // the monorail's pylons step aside for signs, screens and front doors
+    for (x = 90; x < VIEW_W + 40; x += 260) {
+      var best = x, score = 1e9;
+      for (var d = -96; d <= 96; d += 12) {
+        var hit = Math.abs(d) * 0.02, px = x + d;
+        if (near(px, welcome.x, 84)) hit += 6;
+        if (near(px, kiosk.x, 34)) hit += 5;
+        if (near(px, driveIn.x, 66)) hit += 5;
+        if (near(px, park.x, 40)) hit += 4;
+        if (near(px, futureHouse.x, 48)) hit += 4;
+        for (i = 0; i < 3; i++) if (near(px, landmarks[i].x, 62)) hit += 6;
+        if (hit < score) { score = hit; best = px; }
+      }
+      PYLONS.push(best);
+    }
+  })();
+
+  function shopHue(n) {
+    return [TEALS[1], mixHex(TEALS[1], CREAM_HI, 0.28), mixHex(TEALS[0], CREAM_HI, 0.5),
+            CREAM_HI, mixHex(ORANGE, TEALS[0], 0.12), mixHex(BRASS, CREAM_HI, 0.25)][n];
+  }
+
+  function drawShops(litLevel) {
+    var g = farG < 0 ? 1 : farG, night = litLevel > 0.5, snow = Math.round(weatherLevel[2] * 6) / 6;
+    sheet('shops', STYLE + night + '|' + Math.round(g * 90) + '|' + outage.phase + '|' + snow + '|' +
+          landmarks.map(function (L) { return L.commissioned ? 1 : 0; }).join(''), function () {
+      var k = Math.max(0.72, CITY_K), i, j;
+      for (i = 0; i < 3; i++) {                   // hoardings round the promised plazas
+        var L = landmarks[i];
+        if (L.commissioned || L.progress > 0) continue;
+        for (j = 0; j < 14; j++) {
+          ctx.fillStyle = j % 2 ? mixHex(TEALS[1], CREAM_HI, 0.18) : TEALS[1];
+          ctx.fillRect(L.x - 63 + j * 9, GROUND_Y - 24, 9.2, 24);
+        }
+        ctx.fillStyle = BRASS;
+        ctx.fillRect(L.x - 63, GROUND_Y - 25, 126, 2);
+      }
+      for (i = 0; i < SHOPS.length; i++) {
+        var s = SHOPS[i], up = easeOutBack(clamp01(g * 2.2 - s.late * 1.1));
+        if (up <= 0.02) continue;
+        var h = s.h * k * up, top = GROUND_Y - h, x = s.x, w = s.w, wall = mixHex(shopHue(s.hue), TEALS[0], (night ? 0.26 : 0) + (STYLE === 'atompunk' ? 0 : 0.2));
+        ctx.fillStyle = wall;
+        ctx.fillRect(x, top, w, h);
+        if (s.kind === 0) {                       // false front
+          ctx.fillRect(x + w * 0.2, top - 9 * up, w * 0.6, 10);
+          ctx.fillStyle = ORANGE; ctx.fillRect(x + w * 0.2, top - 9 * up, w * 0.6, 2);
+        } else if (s.kind === 1) {                // butterfly roof
+          ctx.fillStyle = TEAL_TRIM;
+          ctx.beginPath();
+          ctx.moveTo(x - 4, top - 10 * up); ctx.lineTo(x + w * 0.4, top + 1); ctx.lineTo(x + w + 4, top - 15 * up);
+          ctx.lineTo(x + w + 4, top - 11 * up); ctx.lineTo(x + w * 0.4, top + 6); ctx.lineTo(x - 4, top - 6 * up); ctx.fill();
+        } else if (s.kind === 2) {                // three small vaults
+          for (j = 0; j < 3; j++) { ctx.beginPath(); ctx.ellipse(x + w * (j + 0.5) / 3, top + 0.5, w / 6, 9 * up, 0, Math.PI, 0); ctx.fill(); }
+        } else if (s.kind === 3) {                // blade sign
+          ctx.fillStyle = s.hue === 4 ? BRASS : ORANGE;
+          ctx.fillRect(x + w - 11, top - 21 * up, 8, 30 * up);
+          ctx.fillStyle = CREAM_HI;
+          for (j = 0; j < 3; j++) ctx.fillRect(x + w - 9, top - 17 * up + j * 8, 4, 4);
+        } else {                                  // flat, with a proud slab
+          ctx.fillStyle = CREAM_HI; ctx.fillRect(x - 3, top - 2, w + 6, 4);
+        }
+        var base = 25 * k;                        // the flat over the shop
+        if (h > base + 14) {
+          var n = Math.max(2, Math.floor(w / 15)), wy = top + (h - base) * 0.32;
+          for (j = 0; j < n; j++) {
+            ctx.fillStyle = night && outage.phase !== 1 && speck(s.late * 99, j) < 0.62 ? '#FFD98A' : mixHex(TEALS[0], TEAL_TRIM, 0.4);
+            ctx.fillRect(x + w * (j + 0.5) / n - 3.5, wy, 7, Math.min(13, (h - base) * 0.42));
+          }
+        }
+        if (h > base) drawShopfront(x, w, base, Math.floor(s.late * 90), night, s.hue === 4 ? 1 : 0);
+        ctx.fillStyle = 'rgba(4, 26, 26, 0.15)';
+        ctx.fillRect(x + w * 0.78, top, w * 0.22, h);
+        if (snow > 0.05) { ctx.globalAlpha = snow; ctx.fillStyle = CREAM_HI; ctx.fillRect(x - 1, top - 3, w + 2, 4); ctx.globalAlpha = 1; }
+      }
+    });
+  }
+
+  // cut-paper trees: one flat leaf shape, one flat shadow, a drawn-in rib
+  function drawTrees() {
+    var snow = weatherLevel[2], k = Math.max(0.72, CITY_K), autumn = calendar.month >= 8 && calendar.month <= 10;
+    for (var i = 0; i < TREES.length; i++) {
+      var t = TREES[i], h = t.h * k, x = t.x, w = h * [0.36, 0.23, 0.44][t.kind], cy = GROUND_Y - h * 0.64, ry = h * 0.42;
+      if (t.kind === 2) ry = h * 0.3;
+      if (introT < INTRO && introGrow(x, 0.5) <= 0.01) continue;
+      ctx.save();
+      ctx.translate(x, GROUND_Y);
+      if (!reducedMotion.matches) ctx.transform(1, 0, (gust + 0.3) * 0.05 + Math.sin(effT * 1.3 + t.ph) * 0.022, 1, 0, 0);
+      ctx.translate(-x, -GROUND_Y);
+      ctx.fillStyle = TEAL_TRIM;
+      ctx.fillRect(x - 1.3, cy, 2.6, GROUND_Y - cy);
+      ctx.fillStyle = autumn && t.hue < 0.75 ? (t.hue < 0.4 ? ORANGE : BRASS) : mixHex(TEALS[1], CREAM_HI, 0.08 + t.hue * 0.3);
+      ctx.beginPath();
+      if (t.kind === 1) {                         // a flame
+        ctx.moveTo(x, cy - ry * 1.15); ctx.quadraticCurveTo(x + w * 1.5, cy + ry * 0.5, x, cy + ry); ctx.quadraticCurveTo(x - w * 1.5, cy + ry * 0.5, x, cy - ry * 1.15);
+      } else ctx.ellipse(x, cy, w, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(4, 34, 32, 0.24)';
+      ctx.beginPath();
+      if (t.kind === 1) { ctx.moveTo(x, cy - ry * 1.15); ctx.quadraticCurveTo(x + w * 1.5, cy + ry * 0.5, x, cy + ry); }
+      else ctx.ellipse(x, cy, w, ry, 0, -Math.PI / 2, Math.PI / 2);
+      ctx.fill();
+      ctx.strokeStyle = TEAL_TRIM; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, cy); ctx.lineTo(x, cy - ry * 0.6);
+      ctx.moveTo(x, cy + ry * 0.3); ctx.lineTo(x + w * 0.5, cy - ry * 0.08);
+      ctx.moveTo(x, cy + ry * 0.55); ctx.lineTo(x - w * 0.5, cy + ry * 0.12);
+      ctx.stroke();
+      if (snow > 0.05) {
+        ctx.globalAlpha = snow; ctx.fillStyle = CREAM_HI;
+        ctx.beginPath(); ctx.ellipse(x, cy - ry * 0.42, w * 0.78, ry * 0.5, 0, Math.PI, 0); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    }
+  }
+
+  // 1958's own street: a pale pavement, a kerb, and the road below it
+  function drawPavement() {
+    var L = harbor && harbor.side === -1 ? harbor.shore : -80, R = harbor && harbor.side === 1 ? harbor.shore : VIEW_W + 80;
+    var walk = mixRgb(mixRgb(hexToRgb(TEALS[1]), CREAMHI_RGB, 0.5), CREAMHI_RGB, weatherLevel[2] * 0.6);
+    ctx.fillStyle = rgbStr(mixRgb(walk, TRIM_RGB, curLit * 0.42 + weatherLevel[1] * 0.2));
+    ctx.fillRect(L, GROUND_Y, R - L, 9);
+    ctx.fillStyle = 'rgba(4, 26, 26, 0.22)';
+    for (var x = Math.ceil(L / 34) * 34; x < R; x += 34) ctx.fillRect(x, GROUND_Y, 1.4, 9);
+    ctx.fillStyle = BRASS;
+    ctx.fillRect(L, GROUND_Y + 9, R - L, 2);
+  }
+  /* ---------------- 1958 from above ------------------------------------
+     The Atomic Age is drawn as an isometric town by js/isocity.js. This
+     simulation still decides everything; isoState() tells the drawing
+     what is true this frame. If that file is missing or throws, the
+     side-on city below simply carries on. */
+
+  var isoFailed = false, isoReady = false, isoClock = 0;
+  var ISO_HOURS = [0, 6, 9.5, 12, 15.5, 18.7, 20.5, 22.5, 24];
+  var isoS = { weather: weatherLevel, time: timeLevel };
+
+  function isoOn() {
+    return STYLE === 'atompunk' && !isoFailed && !!window.MUNICITRON_ISO;
+  }
+
+  function isoState() {
+    var st = ((skyP.x % 8) + 8) % 8, f = Math.floor(st), s = isoS;
+    s.weather = weatherLevel; s.time = timeLevel;
+    s.timeTo = ((Math.round(skyP.goal) % 8) + 8) % 8;
+    s.weatherTo = weatherLevel[2] > 0.5 ? 2 : 0;
+    s.ecl = eclipseCover();
+    s.hour = ISO_HOURS[f] + (ISO_HOURS[f + 1] - ISO_HOURS[f]) * (st - f);
+    s.still = reducedMotion.matches;
+    s.landmarks = landmarks;
+    s.iced = icedLevel > 0.5 && calendar.month !== 2;
+    s.harbor = harbor; s.ferry = ferry;
+    s.extraLamps = streetlamps;
+    s.outage = outage; s.fire = fire; s.parade = parade;
+    s.monorail = monorail; s.station = STATION; s.trainLen = TRAIN_LEN; s.waiting = waiting;
+    s.rocket = rocketFX; s.reel = reelShift; s.music = danceT; s.whistle = whistleT;
+    s.robot = robot.active; s.month = calendar.month; s.gust = gust;
+    s.ticker = bulletin.current || 'WELCOME TO ' + CITY_NAME;
+    s.grow = introT < INTRO ? introGrow : null;
+    var up = 0;
+    for (var i = 0; i < allBuildings.length; i++) up += allBuildings[i].progress;
+    s.busy = up / allBuildings.length;
+    return s;
+  }
+
+  function drawIso() {
+    var dt = isoReady ? Math.max(0, Math.min(0.1, effT - isoClock)) : 0;
+    isoClock = effT;
+    try {
+      var s = isoState();
+      if (!isoReady) {
+        window.MUNICITRON_ISO.plan({ seed: seed, harbor: harbor, river: river, city: city, order: isoOrder }, s);
+        isoReady = true;
+      }
+      window.MUNICITRON_ISO.draw(ctx, s, dt);
+    } catch (e) {
+      isoFailed = true;                           // the old view takes over next frame
+      if (window.console) console.error(e);
+    }
+  }
+
   function drawScene() {
     // map the logical 1600×600 space onto the backing store
     ctx.setTransform(canvas.width / VIEW_W, 0, 0, canvas.height / VIEW_H, 0, 0);
 
-    // blend every active time-of-day by its eased weight; sun and moon
-    // each render at the weighted average of their active positions
+    // blend every active time-of-day by its eased weight
     var wSum = 0, litLevel = 0, starLevel = 0;
     var skyRgb = [0, 0, 0];
-    var sunW = 0, sun = { kind: 'sun', x: 0, y: 0, r: 0, rgb: [0, 0, 0] };
-    var moonW = 0, moon = { kind: 'moon', x: 0, y: 0, r: 0, rgb: [0, 0, 0] };
-    var i, w, T, cel, acc;
+    var i, w, T;
 
     for (i = 0; i < 8; i++) {
       w = timeLevel[i];
@@ -7625,15 +8915,6 @@
       skyRgb[2] += T.skyRgb[2] * w;
       litLevel += T.lit * w;
       starLevel += T.star * w;
-      cel = T.cel;
-      acc = cel.kind === 'sun' ? sun : moon;
-      if (cel.kind === 'sun') sunW += w; else moonW += w;
-      acc.x += cel.x * w;
-      acc.y += cel.y * w;
-      acc.r += cel.r * w;
-      acc.rgb[0] += cel.rgb[0] * w;
-      acc.rgb[1] += cel.rgb[1] * w;
-      acc.rgb[2] += cel.rgb[2] * w;
     }
     skyRgb = [skyRgb[0] / wSum, skyRgb[1] / wSum, skyRgb[2] / wSum];
     litLevel /= wSum;
@@ -7647,6 +8928,7 @@
       }
     }
     starLevel = Math.max(starLevel, weatherLevel[3] * 0.75);
+    starLevel *= 1 - 0.8 * Math.max(weatherLevel[1], weatherLevel[2]);   // behind the deck
 
     // totality: the eclipse pulls an uncanny dusk over the whole scene —
     // sky drops toward slate, the window lights come on, a few stars show
@@ -7656,7 +8938,6 @@
       litLevel = Math.max(litLevel, ecov * 0.75);
       starLevel = Math.max(starLevel, (ecov - 0.6) * 1.2);
     }
-    var sky = rgbStr(skyRgb);
     var skyLum = (0.299 * skyRgb[0] + 0.587 * skyRgb[1] + 0.114 * skyRgb[2]) / 255;
 
     // clouds sit slightly off the sky in-family: toward trim on pale
@@ -7669,36 +8950,29 @@
     var cloudColor = rgbStr(cloudRgb);
     var smokeColor = rgbStr(mixRgb(skyRgb, CREAMHI_RGB, 0.5));
 
-    ctx.fillStyle = sky;
-    ctx.fillRect(-80, 0, VIEW_W + 160, VIEW_H);
+    // seen from above, the horizon rises and the sky draws up to it
+    var iso = isoOn(), realGround = GROUND_Y, realSky = SKY_K, realCity = CITY_K;
+    if (iso) {
+      GROUND_Y = window.MUNICITRON_ISO.horizon(VIEW_H, realGround);
+      SKY_K = realSky * GROUND_Y / realGround;
+      CITY_K = realCity * 0.42;
+    }
+
+    mixAir();
+    drawPosterSky();
 
     // the living camera: a slow breathing zoom anchored at the ground
     // line, plus pointer parallax — the sky drifts least, the street
     // most, so the flat poster reads as a stage with depth
     ctx.save();
     var zoom = reducedMotion.matches ? 1 : 1 + 0.02 * (0.5 + 0.5 * Math.sin(effT * 0.07)) + 0.016 * camPushSm;
-    ctx.translate(VIEW_W / 2, GROUND_Y);
+    var sh = reducedMotion.matches ? 0 : shake * shake * 5;
+    ctx.translate(VIEW_W / 2 + Math.sin(effT * 83) * sh, realGround + Math.sin(effT * 71) * sh);
     ctx.scale(zoom, zoom);
-    ctx.translate(-VIEW_W / 2, -GROUND_Y);
+    ctx.translate(-VIEW_W / 2, -realGround);
 
     ctx.save();                                   // ---- far sky ----
     ctx.translate(parX * 0.25, parY * 0.35);
-
-    // dusk/dawn horizon glow — a warm low band under the cool upper sky,
-    // fading orange → magenta → violet as it climbs (the Atom-City look);
-    // the daytime hours keep a gentler version of the same warm horizon
-    var warm = Math.min(1, timeLevel[1] + timeLevel[5] + timeLevel[6] * 0.5
-                           + (timeLevel[2] + timeLevel[3] + timeLevel[4]) * 0.28);
-    warm *= 1 - 0.55 * Math.max(weatherLevel[1], weatherLevel[2]);
-    if (warm > 0.01) {
-      var hgTop = GROUND_Y - 320 * SKY_K;
-      var hg = ctx.createLinearGradient(0, GROUND_Y, 0, hgTop);
-      hg.addColorStop(0, 'rgba(255, 140, 66, ' + (0.5 * warm).toFixed(3) + ')');
-      hg.addColorStop(0.45, 'rgba(255, 96, 120, ' + (0.24 * warm).toFixed(3) + ')');
-      hg.addColorStop(1, 'rgba(120, 80, 150, 0)');
-      ctx.fillStyle = hg;
-      ctx.fillRect(-80, hgTop, VIEW_W + 160, GROUND_Y - hgTop);
-    }
 
     if (starLevel > 0.01) {
       ctx.fillStyle = CREAM_HI;
@@ -7722,29 +8996,62 @@
     // overcast weather veils the sun/moon
     var celDim = 1 - 0.65 * Math.max(weatherLevel[1], weatherLevel[2]);
 
-    if (sunW > 0.01) {
-      drawCelestial({
-        kind: 'sun',
-        x: sun.x / sunW, y: sun.y / sunW, r: sun.r / sunW,
-        color: rgbStr([sun.rgb[0] / sunW, sun.rgb[1] / sunW, sun.rgb[2] / sunW])
-      }, (sunW / wSum) * celDim, sky);
+    var station = ((skyP.x % 8) + 8) % 8;
+    var sun = trackAt(SUN_TRACK, station);
+    var moon = trackAt(MOON_TRACK, ((station - 5) % 8 + 8) % 8);
+    if (iso && sun) { sun.y *= GROUND_Y / realGround; sun.r *= 0.72; }
+    if (iso && moon) { moon.y *= GROUND_Y / realGround; moon.r *= 0.72; }
+    if (sun) {
+      sun.kind = 'sun';
+      sun.r *= 1.6;                               // a poster sun, not a coin
+      drawSunburst(sun, celDim, skyLum);
+      drawCelestial(sun, celDim);
     }
-    if (moonW > 0.01) {
-      drawCelestial({
-        kind: 'moon',
-        x: moon.x / moonW, y: moon.y / moonW, r: moon.r / moonW,
-        color: rgbStr([moon.rgb[0] / moonW, moon.rgb[1] / moonW, moon.rgb[2] / moonW])
-      }, (moonW / wSum) * celDim, sky);
+    if (moon) {
+      moon.kind = 'moon';
+      moon.r *= 1.3;
+      drawMoonglow(moon, celDim);
+      drawCelestial(moon, celDim);
     }
 
     drawRainbow();
     drawSputnik(starLevel);
     drawShootingStar(starLevel);
     drawComet(starLevel);
-    drawClouds(cloudColor);
     drawStyleSky(skyLum, starLevel);
+    drawPosterClouds(cloudRgb, sun || moon);
+    drawFarCity(litLevel);
+    drawRain(0, weatherLevel[1], skyLum);         // the far weather falls behind town
+    drawSnow(0, weatherLevel[2]);
+    drawBolt();
+    drawStormDeck(cloudRgb);
     ctx.restore();
 
+    if (iso) { GROUND_Y = realGround; SKY_K = realSky; CITY_K = realCity; }
+
+    if (iso) {                                    // ---- the town, from above ----
+      ctx.save();
+      ctx.translate(parX * 0.4, -110 * SKY_K);    // what flies high passes behind the towers
+      drawAirship(litLevel);
+      drawAircars(litLevel);
+      drawJetpacks(litLevel);
+      drawRegatta(litLevel);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(parX, 0);
+      drawIso();
+      drawFireworks();
+      ctx.restore();
+      ctx.save();
+      ctx.translate(parX * 0.4, 0);
+      drawUfo();
+      drawBirds(skyLum);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(parX, 0);
+      drawRain(1, weatherLevel[1], skyLum);
+      drawSnow(1, weatherLevel[2]);
+    } else {
     ctx.save();                                   // ---- high traffic ----
     ctx.translate(parX * 0.4, parY);
     drawHill(litLevel);
@@ -7759,64 +9066,75 @@
     ctx.save();                                   // ---- back row ----
     ctx.translate(parX * 0.55, parY);
     drawBackRow(litLevel);
-    drawTower(litLevel);
+    if (tower) stand(tower.x, drawTower, litLevel);
     ctx.restore();
 
     ctx.save();                                   // ---- the street ----
     ctx.translate(parX, parY);
     drawSearchlights(starLevel);
-    for (i = 0; i < landmarks.length; i++) drawLandmark(landmarks[i], litLevel);
-    drawPark(litLevel);
-    drawKineticSculpture(litLevel);
+    if (!(introT < INTRO && introT < 0.1)) drawTube(litLevel);   // strung behind the street, not across it
+    drawShops(litLevel);
+    for (i = 0; i < landmarks.length; i++) {
+      stand(landmarks[i].x, function (L) { drawLandmark(L, litLevel); }, landmarks[i]);
+    }
+    stand(park.x, drawPark, litLevel);
+    stand(park.x, drawKineticSculpture, litLevel);
     drawNotes();
     drawKite();
-    drawDriveIn(litLevel);
-    for (i = 0; i < city.length; i++) drawBuilding(city[i], litLevel);
+    stand(driveIn.x, drawDriveIn, litLevel);
+    for (i = 0; i < city.length; i++) {           // cranes stand behind their lots
+      drawCrane(city[i]);
+      drawBuilding(city[i], litLevel + (city[i].lit != null ? city[i].lit - curLit : 0));
+    }
     for (i = 0; i < city.length; i++) if (city[i].nazarban) drawNazarbanCrest(city[i], litLevel);
-    drawFutureHouse(litLevel);
-    drawTube(litLevel);
+    stand(futureHouse.x, drawFutureHouse, litLevel);
+    var railUp;
+    drawTrees();
     drawLeaves();
     drawSmoke(smokeColor);
     drawStreetlamps(litLevel);
     drawFolks();
     drawRobot(litLevel);
     drawFire(litLevel);
-    for (i = 0; i < city.length; i++) drawCrane(city[i]);
     drawStringLights(litLevel);
     drawDust();
+    drawPops();
 
     drawCars(litLevel);
     drawMilk(litLevel);
     drawParade();
+    railUp = introT < INTRO && pose(0, easeOutBack(introT / 0.6), 1, 0);
     drawMonorail(litLevel);
-    drawWelcome(litLevel);                        // roadside signs ride in front of the beam
-    drawKiosk(litLevel);
+    if (railUp) ctx.restore();
     drawTaxi(litLevel);
+    stand(welcome.x, drawWelcome, litLevel);      // roadside signs ride in front of the beam
+    stand(kiosk.x, drawKiosk, litLevel);
     drawFireworks();
 
-    drawRain(weatherLevel[1], skyLum);
-    drawSnow(weatherLevel[2]);
-    drawBolt();
+    drawRain(1, weatherLevel[1], skyLum);
+    drawSplashes(weatherLevel[1], skyLum);
+    drawSnow(1, weatherLevel[2]);
+    }                                             // the side-on ages end here
 
     // brass horizon line over a dark ground band, echoing the console
     // trim; settled snow pales the band, rain slicks it darker
-    var bandRgb = mixRgb(TRIM_RGB, CREAM_RGB, weatherLevel[2] * 0.55);
+    var bandRgb = mixRgb(TRIM_RGB, CREAM_RGB, weatherLevel[2] * (STYLE === 'atompunk' ? 0.1 : 0.55));
     bandRgb = mixRgb(bandRgb, DEEP_RGB, weatherLevel[1] * 0.4);
     ctx.fillStyle = rgbStr(bandRgb);
     ctx.fillRect(-80, GROUND_Y, VIEW_W + 160, VIEW_H - GROUND_Y + 26);
 
-    drawHarbor(skyRgb, starLevel);                // the bay claims its side
+    if (!iso) drawHarbor(skyRgb, starLevel);      // the bay claims its side
 
     ctx.fillStyle = BRASS;                        // brass trim on land only
-    var brassL = harbor && harbor.side === -1 ? harbor.shore : -80;
-    var brassR = harbor && harbor.side === 1 ? harbor.shore : VIEW_W + 80;
+    var brassL = !iso && harbor && harbor.side === -1 ? harbor.shore : -80;
+    var brassR = !iso && harbor && harbor.side === 1 ? harbor.shore : VIEW_W + 80;
     ctx.fillRect(brassL, GROUND_Y, brassR - brassL, 3);
-    drawGroundEra(litLevel);
-    drawRiver(skyRgb, starLevel);                 // the canal claims its crossing
+    if (!iso) drawGroundEra(litLevel);
+    if (!iso) drawRiver(skyRgb, starLevel);       // the canal claims its crossing
 
     // wet-street reflections: lamps and doorways smear into the asphalt
     var wet = weatherLevel[1];
-    if (wet > 0.02) {
+    if (wet > 0.02 && !iso) {
       ctx.globalAlpha = wet * 0.3;
       if (streetlamps) {
         ctx.fillStyle = BRASS;
@@ -7850,9 +9168,9 @@
 
     // engraved city-name plate on the ground band (darkens when snow
     // pales the band so it always reads)
-    var plateColor = rgbStr(mixRgb(hexToRgb(BRASS), TRIM_RGB, weatherLevel[2] * 0.7));
+    var plateColor = rgbStr(mixRgb(hexToRgb(BRASS), TRIM_RGB, weatherLevel[2] * (STYLE === 'atompunk' ? 0 : 0.7)));
     var bandMid = GROUND_Y + (VIEW_H - GROUND_Y) / 2 + 2;
-    var plateX = LAND_L > 0 ? LAND_L + 22 : 22;
+    var plateX = LAND_L > 0 && !iso ? LAND_L + 22 : 22;
     var eF = '600 15px Jost, Futura, sans-serif', eBF = '600 13px Jost, Futura, sans-serif', eP = 'CITY OF ', eS = '☆ ', eLS = '3px', eGlow = null;
     if (STYLE === 'cyberpunk') { eF = '700 13px "Courier New", monospace'; eBF = '700 12px "Courier New", monospace'; eP = '// '; eS = '> '; eLS = '2px'; eGlow = NEON_CYAN; plateColor = NEON_CYAN; }
     else if (STYLE === 'steampunk') { eF = '600 17px Georgia, serif'; eBF = '600 14px Georgia, serif'; eP = 'Ye Towne of '; eS = '✦ '; eLS = '1px'; }
@@ -7880,7 +9198,7 @@
       ctx.font = eBF;
       ctx.textAlign = 'right';
       ctx.fillStyle = plateColor;
-      ctx.fillText(eS + bulletin.current, LAND_R < VIEW_W ? LAND_R - 22 : VIEW_W - 22, bandMid);
+      ctx.fillText(eS + bulletin.current, LAND_R < VIEW_W && !iso ? LAND_R - 22 : VIEW_W - 22, bandMid);
       ctx.shadowBlur = 0;
       ctx.textAlign = 'left';
       ctx.globalAlpha = 1;
@@ -7893,7 +9211,7 @@
     // the bolt's sky-wide flash is a screen effect, outside the camera
     if (lightning.t > 0 && !reducedMotion.matches) {
       ctx.fillStyle = 'rgba(242, 233, 210, ' +
-        (0.14 * (lightning.t / 0.32)).toFixed(3) + ')';
+        (0.13 * boltLight()).toFixed(3) + ')';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
 
@@ -7911,6 +9229,10 @@
 
   function frame(now) {
     var dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
+    if (!lastTime && !reducedMotion.matches) {    // curtain up
+      introT = 0;
+      skyP.x = skyP.goal - 0.75;
+    }
     lastTime = now;
     update(dt);
     if (measureFrames > 0 && fitBackingStore()) measureFrames--;
@@ -8285,7 +9607,10 @@
       else if ((k = oldBg.indexOf(b.color)) >= 0) b.color = BG_TEALS[k];
       if (b.next && (k = oldTeals.indexOf(b.next.color)) >= 0) b.next.color = TEALS[k];
     }
-    if (themeBooted) eraFX.t = eraFX.dur;         // roll the retune over the swap
+    if (themeBooted) {
+      eraFX.t = eraFX.dur;                        // roll the retune over the swap
+      skylineWave(26, 0.9, 0);                    // …and the new age springs up
+    }
   }
 
   var STYLE_KEY = 'municitron-style';

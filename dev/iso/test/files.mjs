@@ -1,0 +1,4 @@
+import {writeFileSync} from 'node:fs';
+export default async({open,evalJs,errors})=>{await open('seed=5&nointro=1',3000);
+for(const [ev,ms] of [['transmit',3500],['wirephoto',3500],['daylog',3000],['newsreel',9000]]){const r=await evalJs(`window.__f=null;HTMLAnchorElement.prototype.click=function(){window.__f=[this.download,this.href]};const rv=URL.revokeObjectURL;URL.revokeObjectURL=()=>{};fire('${ev}',{});await new Promise(r=>setTimeout(r,${ms}));if(!__f)return null;const b=await (await fetch(__f[1])).blob();const s=await new Promise(r=>{const f=new FileReader;f.onload=()=>r(f.result);f.readAsDataURL(b)});return JSON.stringify([__f[0],b.size,b.type,${ev==='newsreel'?"''":'s'}])`);if(!r){console.log(ev,'NO FILE');continue}const[n,z,t,s]=JSON.parse(r);console.log(ev,n,z,t);if(s)writeFileSync('out/f_'+ev+'.png',Buffer.from(s.split(',')[1],'base64'))}
+console.log('errors',errors.length,errors.slice(0,2).join())}
