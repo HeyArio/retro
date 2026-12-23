@@ -17,7 +17,7 @@ for (let i = 0; i < 60; i++) {
     ws = new WebSocket(l.find(t => t.type === 'page').webSocketDebuggerUrl); break;
   } catch { await sleep(200); }
 }
-await new Promise(r => ws.onopen = r);
+await new Promise(r => ws.onopen = r); globalThis.__ws = ws;
 ws.onmessage = m => {
   const d = JSON.parse(m.data);
   if (d.id) { const w = wait.get(d.id); wait.delete(d.id); d.error ? w[1](new Error(JSON.stringify(d.error))) : w[0](d.result); }
