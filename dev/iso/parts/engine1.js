@@ -94,7 +94,7 @@ function spot(r,s,hint){const P=r.P;let k=hint|0;while(k<P.length-1&&s>P[k].s0+P
 let cn=1;const crnd=()=>hash(cn++,57.3);
 function newCar(i){const[type,col,col2]=FLEET[i],c={id:i,type,col,col2,v:0,roll:0,max:58+hash(i,8)*16,x:0,y:0,a:0,hide:1,wait:i*.15,k:0};return c}
 const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
-function launch(c,cars,warm){const r=trip(W,crnd,c.type=='bus');if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
+function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
  if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.hide=0;place(c);return 1}
 /* is any of this car still in the junction? */
 const inBox=(o,t,m)=>{const co=Math.abs(Math.cos(o.a)),si=Math.abs(Math.sin(o.a)),D=CAR[o.type];return Math.abs(o.x-t.x)<m+D.L/2*co+D.W/2*si&&Math.abs(o.y-t.y)<m+D.L/2*si+D.W/2*co};

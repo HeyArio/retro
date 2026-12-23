@@ -4,7 +4,7 @@ let g,N=0,OUT=0;                                        // current context, nigh
 let HEAR=null;const G=c=>{g=c;if(HEAR)HEAR(c)};          // an age's own file draws on the same sheet
 const FONT='Jost,Futura,"Century Gothic","Trebuchet MS",sans-serif';
 let INK='#082B29',T0='#0F4F4B',T1='#166A61',T2='#2B8C80',T3='#7DBFAE',MINT='#BFE0D0',CREAM='#FBF3DE',SAND='#E8DCC0',BRASS='#FFC94A',ORNG='#FF6B3D',PINK='#FF5A96',CYAN='#3FE0D8',RUST='#C9502F';
-const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mx=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const hx=h=>h.length<6?[1,2,3].map(i=>parseInt(h[i]+h[i],16)):[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mx=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const hash=(a,b=0)=>{const n=Math.sin(a*127.1+b*311.7+17.3)*43758.5453;return n-Math.floor(n)};
 const memo=new Map;
 /* the light: day, dusk and night in shares that add up to one, plus lying snow */
