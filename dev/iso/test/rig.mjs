@@ -3,8 +3,9 @@ import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { createServer } from 'node:net';
 const here = import.meta.dirname; mkdirSync(path.join(here, 'out'), { recursive: true });
-const port = 9333 + Math.floor(Math.random() * 500);
+const port = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome'), [
   ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
   '--headless=new', '--remote-debugging-port=' + port, '--no-first-run', '--mute-audio',
