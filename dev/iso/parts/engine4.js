@@ -21,7 +21,7 @@ function events(dt){const w=W,p=S.parade,f=S.fire;
  if(p&&p.active&&!w.par&&w.main){w.par=1;w.clears.set(w.main.n,T);const r=trip(w,crnd,1,w.main,p.dir>0?0:2),r0=Math.max(0,span0(w,r));SHOW.forEach(([t,c],i)=>{const g0=guest(t,c,r,r0+60-i*112,24);g0.show=1;w.convoy.push(g0)})}
  if(w.par&&!w.convoy.some(c=>c.show)&&!(p&&p.active)){w.par=0;w.clears.delete(w.main.n)}
  const I=f&&f.phase&&f.b?w.insts.find(q=>q.u.b===f.b):null;w.burn=I;
- if(I&&!w.truck&&f.phase<3){const n=I.l.r?I.l.j+1:I.l.j,h=road(w,'H',n);if(h&&!w.clears.has(n)){const d=I.l.r?2:0,r=trip(w,crnd,1,h,d),X=I.x+80,hold=d==0?X-h.lo:h.hi-X;w.clears.set(n,T);const c=guest('fire','#D8402B',r,Math.max(40,hold-620),104);c.hold=hold;w.convoy.push(c);w.truck={c,n}}}
+ if(I&&!w.truck&&f.phase<3){const n=I.l.r?I.l.j+1:I.l.j,h=road(w,'H',n);if(h&&!w.clears.has(n)){const d=I.l.r?2:0,r=trip(w,crnd,1,h,d),X=I.x+80,hold=d==0?X-h.lo+(h.rim?EXT:0):h.hi-X;w.clears.set(n,T);const c=guest('fire','#D8402B',r,Math.max(40,hold-620),104);c.hold=hold;w.convoy.push(c);w.truck={c,n}}}
  if(w.truck){const c=w.truck.c;if(!I||f.phase==3)c.hold=null;if(c.hide||c.hold==null&&c.gone0==null){if(!c.hide)c.gone0=T;w.clears.delete(w.truck.n)}if(c.hide)w.truck=null}}
 /* how far along a straight trip the view begins */
 function span0(w,r){for(let s=0;s<r.len;s+=30){const p=spot(r,s,0);if(Math.abs((p[0]-p[1])*KX-w.cx)<760&&p[0]+p[1]>w.v0)return s-40}return 0}
@@ -47,10 +47,11 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  g.save();g._k=px*Z;const[tx,ty]=shiftOf();g.translate(tx,ty);g.scale(Z,Z);g.lineJoin='miter';
  const v=[-tx/Z-60,w.top-260,(VW-tx)/Z+60,w.top+(VH-TOP)/Z+40],flags=(s.extraLamps?1:0)+(s.iced?2:0)+(s.outage&&s.outage.phase==1?4:0);
  if(w.flags!==flags||w.gres!==RES){const old=SPR.get('gnd'+w.flags);if(old){for(const k in old.c)old.c[k].width=0;SPR.delete('gnd'+w.flags)}w.flags=flags;w.gres=RES}
- const gb=[v[0]-40,w.top-110,v[2]-v[0]+80,(VH-TOP)/Z+170];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();KIT.rim();OUT=o}));BUDGET-=60;
- if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-110],wetRoads),0,0,0,s.weather[1]);
+ const gb=[v[0]-40,w.top-210,v[2]-v[0]+80,(VH-TOP)/Z+270];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();outskirts();OUT=o}));BUDGET-=60;
+ if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-210],wetRoads),0,0,0,s.weather[1]);
+ const farC=[];for(const c of w.cars.concat(w.convoy))if(!c.hide&&c.e)farC.push(c);wayCars(farC);if(w.rail&&w.rail.rim)blit(sprite('wayrail',[wayPt(1,w.rail.c,EXT)[0]-60,w.top-230,OUTL*KX+190,330],wayRail));
  for(const n of FLAT)if(inView(n,v)&&(n.I.grow===undefined||n.I.grow>.2))drawNode(n);
- const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}
+ const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide||c.e)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}
  for(const q of w.walkers){if(!(q.vis>.01))continue;const n=nodeOf(q,q.x+(q.dy?q.off:0),q.y+(q.dx?q.off:0),4,4,48,12,q.fn||(q.fn=t=>walker(q,t)));if(inView(n,v))mv.push(n)}
  for(const b of w.boats)if(!b.gone&&b.y+b.x>w.v0-200){const n=boatNode(b);if(inView(n,v))mv.push(n)}trainNodes(mv);
  SKYQ.length=0;const mid=s.grow?s.grow:0;for(const n of order(mv)){if(!n.mv&&!inView(n,v))continue;drawNode(n)}void mid;
@@ -59,7 +60,7 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  if(LIVE[2]<.6&&!still&&s.weather[1]+s.weather[2]<.5){g.globalAlpha=.07*(1-LIVE[2]);g.fillStyle='#0b4350';for(let i=0;i<3;i++){const x=v[0]-300+((T*9+i*900)%(v[2]-v[0]+700)),y=w.top+110+i*170;g.beginPath();g.ellipse(x,y,150,50,-.2,0,TAU);g.ellipse(x+110,y+18,110,40,-.2,0,TAU);g.ellipse(x-90,y+24,90,32,-.2,0,TAU);g.fill()}g.globalAlpha=1}
  g.restore();tidy()}
 /* ---- the plug the simulation puts in ------------------------------------------------- */
-function fit2(vh,groundY){VH=groundY;TOP=vh*(vh<480?.3:.285);Z=Math.max((groundY-TOP)/531,.5);return TOP}
+function fit2(vh,groundY){VH=groundY;TOP=vh*(vh<480?.3:.285);Z=Math.max((groundY-TOP)/531,.5);TOP+=vh*.07;return TOP-(OUTH-12)*Z}
 /* ======================================================================
    THE AGES — 1958 is built in; every other age is a file of its own
    (js/iso/<age>.js) that hands over a kit: palette, plots, people, traffic
@@ -69,7 +70,7 @@ const KITS={};
 KITS.atompunk={pal:PAL0,sk:SK,hair:HAIR,gl:GL,TPL,TALL,MID,FO,dressed,fleet:FLEET,cars:CAR,car,street:['hydrant','mail','bench','phone','news','hydrant','bench','mail'],prop,lamp,post:()=>{R(-1.4,-20,2.8,20,C(T0,.85),1);Ci(0,-21,3,C(BRASS,.95))},signal:signalArt,tree:tree0,dog,robot,umb:UMB,gr:GR0,rim,boat:BOAT,beam:beamArt,pylon:pylonArt,halt:haltArt,train:trainArt,show:SHOW,decked:DECKED,light:STN};
 KIT=KITS.atompunk;
 const API={};                                      // what an age may draw with; filled in by the build
-function wear(name){const k=KITS[name];KIT=k;({INK,T0,T1,T2,T3,MINT,CREAM,SAND,BRASS,ORNG,PINK,CYAN,RUST}={...PAL0,...k.pal});SK=k.sk;HAIR=k.hair;GL=k.gl;TPL=k.TPL;TALL=k.TALL;MID=k.MID;FO=k.FO;FLEET=k.fleet;CAR=k.cars;GR=k.gr;UMB=k.umb;SHOW=k.show;DECKED=k.decked;STN=k.light;HEAR=k.hear||null;memo.clear()}
+function wear(name){const k=KITS[name];KIT=k;({INK,T0,T1,T2,T3,MINT,CREAM,SAND,BRASS,ORNG,PINK,CYAN,RUST}={...PAL0,...k.pal});SK=k.sk;HAIR=k.hair;GL=k.gl;TPL=k.TPL;TALL=k.TALL;MID=k.MID;FO=k.FO;FLEET=k.fleet;CAR=k.cars;GR=k.gr;UMB=k.umb;SHOW=k.show;DECKED=k.decked;STN=k.light;HEAR=k.hear||null;NT=GR.night||[.25,.36,.47,6,13,30];memo.clear()}
 /* an age reports for duty; whatever it leaves out it borrows from 1958 */
 function enrol(name,build){const was=Object.keys(KITS).find(n=>KITS[n]===KIT),own=TPL,base=KITS.atompunk;let hear=null;TPL={};try{const k=build(API,f=>{hear=f});for(const n of['home0','home1','home2','home3','home4','home5','park','lido','ball','orchard','garden','tower','drivein','R.saucer','R.rocket','R.atom','L.saucer','L.rocket','L.atom','L.wheel',...k.TALL,...k.MID])if(!TPL[n])throw new Error('iso '+name+': no plot '+n);
   KITS[name]={...base,decked:{},...k,TPL,hear,gr:{...GR0,...k.gr},prop:{...k.prop},boat:{...BOAT,...k.boat}};if(hear)hear(g)}finally{TPL=own;cur=null}void was}

@@ -25,12 +25,13 @@ const LS={d:1,k:0,n:0,s:0,id:'8000'};
 function setLight(d,k,n,s){LS.d=d;LS.k=k;LS.n=n;LS.s=s;N=k*.8+n;LS.id=[d,k,n,s].map(v=>Math.round(v*8)).join('')}
 /* colour under the light: L = 1 top, .74 left wall, .42 right wall. At dusk the
    left walls catch the sun and the right walls fall into violet shade */
+let NT=[.25,.36,.47,6,13,30];                     // the dark: what is left of red, green, blue, and what is added
 const DV=[.5,.37,.62],DG=[1.05,.74,.55],DT=[.98,.74,.68];
 function C(h,L=1,a=1,sn=0){const k=h+'|'+Math.round(L*25)+'|'+LS.id+'|'+a+'|'+sn;let v=memo.get(k);if(v)return v;let raw=hx(h);if(sn&&LS.s)raw=mx(raw,[250,252,248],sn*LS.s);
  let c=mx(raw,[9,48,62],Math.max(0,1-L)*.62);if(L>=1)c=mx(c,[255,248,226],.1);const out=[0,0,0],put=(q,w)=>{for(let i=0;i<3;i++)out[i]+=q[i]*w};
  if(LS.d)put(c,LS.d);
  if(LS.k){const m=L<=.42?DV:L<=.74?mx(DV,DG,(L-.42)/.32):mx(DG,DT,(L-.74)/.26);put(raw.map((q,i)=>Math.min(255,q*m[i]+[12,5,16][i])),LS.k)}
- if(LS.n)put([c[0]*.25+6,c[1]*.36+13,c[2]*.47+30],LS.n);
+ if(LS.n)put([c[0]*NT[0]+NT[3],c[1]*NT[1]+NT[4],c[2]*NT[2]+NT[5]],LS.n);
  v=`rgba(${out.map(Math.round).join()},${a})`;if(memo.size>9000)memo.clear();memo.set(k,v);return v}
 const Ct=(h,s=.88)=>C(h,1,1,s);                   // a top that snow can lie on
 const LX=.42,LY=.74;                              // right wall, left wall
@@ -716,9 +717,11 @@ let TALL=['hotel','slab','deco','round','flats','brick','news'],
       MID=['court','church','works','cinema','bank','store','rows','market','school','stars','fire','diner','motel','bowl','gas','orbit'];
 let W=null;                                       // the town that is standing
 
+/* the drawing should not end on a crossing: the edge is moved to the nearest line well clear of one */
+function edgeOf(top){let best=top,score=-1;for(let d=0;d<130;d+=3)for(const s of[1,-1]){const v=(top+s*d)*2;let near=999;for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const x=450+PX*i,y=380+PY*j;if(Math.abs((x-y)*KX-60)<1350)near=Math.min(near,Math.abs(x+y-v))}const q=Math.min(near,130)-d*.12;if(q>score+.01){score=q;best=v/2}}return best}
 function planTown(o){
  const rnd=mul((o.seed^0x150C17)>>>0),pick=a=>a[Math.floor(rnd()*a.length)],take=a=>a.splice(Math.floor(rnd()*a.length),1)[0];
- const w={cx:60+(rnd()-.5)*330,top:70+(rnd()-.5)*150,lots:[],insts:[],H:[],V:[],ints:new Map,sea:0,river:null,seed:o.seed,clears:new Map,convoy:[],cars:[],fleet:14};W=w;
+ const w={cx:60+(rnd()-.5)*330,top:edgeOf(70+(rnd()-.5)*150),lots:[],insts:[],H:[],V:[],ints:new Map,sea:0,river:null,seed:o.seed,clears:new Map,convoy:[],cars:[],fleet:14};W=w;
  const v0=w.v0=w.top*2,low=w.top+531,X=i=>450+PX*i,Y=j=>380+PY*j,ixOf=(x,y)=>(x-y)*KX-w.cx,iyOf=(x,y)=>(x+y)/2;
  // water first: a harbour takes one corner, a river takes one avenue
  if(o.harbor){const s=o.harbor.side,iy=w.top+390,d=(s>0?400:-400)+w.cx;w.sea=s;w.q=s>0?Math.round(((iy+d/1.732)-450)/PX):Math.round(((iy-d/1.732)-380)/PY)}
@@ -789,20 +792,20 @@ const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];           // E S W N: a right turn is on
 function trip(w,rnd,big,only,dir){
  const doors=[];for(const h of w.H)for(const d of[0,2])if(!(d==2&&h.T))doors.push([h,d]);for(const v of w.V)if(!v.wet)for(const d of[1,3])if(!(d==3&&v.T))doors.push([v,d]);
  let[r,d]=only?[only,dir]:doors[Math.floor(rnd()*doors.length)];if(!only&&r.ax=='H'&&W.clears.has(r.n))return null;const P=[],S=[];let len=0,home=null;
- const push=p=>{p.s0=len;len+=p.len;P.push(p)};let along=(d==0||d==1)?r.lo:r.hi;if(big&&!only&&r.T&&d<2)return null;home=r.rim&&(d==0||d==1);
+ const push=p=>{p.s0=len;len+=p.len;P.push(p)};let along=(d==0||d==1)?r.lo-(r.rim?EXT:0):r.hi;if(big&&!only&&r.T&&d<2)return null;home=r.rim&&(d==0||d==1);
  for(let hop=0;hop<14;hop++){const f=DIRS[d],sg=f[0]+f[1],lane=r.c+25*(r.ax=='H'?(d==0?1:-1):(d==1?-1:1));
   const at=s=>r.ax=='H'?[s,lane]:[lane,s];const list=[...w.ints.values()].filter(t=>(r.ax=='H'?t.j:t.i)===r.n&&((r.ax=='H'?t.x:t.y)-along)*sg>90).sort((a,b)=>((r.ax=='H'?a.x-b.x:a.y-b.y))*sg);
   let turn=null,from=len;for(const t of list){const c=r.ax=='H'?t.x:t.y;if(!t.wet)S.push({s:from+(c-along)*sg-84,t,dir:r.ax=='H'?'A':'B',ap:t.i+'.'+t.j+'.'+d});if(t.wet)continue;const n=road(w,r.ax=='H'?'V':'H',r.ax=='H'?t.i:t.j),nd=(d+1)%4,room=(nd<2?n.hi-(r.ax=='H'?t.y:t.x):(r.ax=='H'?t.y:t.x)-n.lo);const end=r.T&&sg>0&&t===list[list.length-1];
    if(end||!big&&!only&&room>300&&rnd()<.3){turn=[t,n,nd,c];break}}
-  if(!turn){const e=sg>0?r.hi:r.lo;push({x:at(along)[0],y:at(along)[1],d,len:Math.abs(e-along)});return{P,S,len,rimIn:home,rimOut:r.rim&&sg<0}}
-  const[t,n,nd,c]=turn,g2=DIRS[nd],Px=c-25*sg,s1=Px-40*sg;push({x:at(along)[0],y:at(along)[1],d,len:(s1-along)*sg});const a=d*PI/2,b0=at(s1);push({turn:1,cx:b0[0]-Math.sin(a)*40,cy:b0[1]+Math.cos(a)*40,a,d:nd,len:40*PI/2});
+  if(!turn){const e=sg>0?r.hi:r.lo-(r.rim?EXT:0);push({x:at(along)[0],y:at(along)[1],d,rd:r,len:Math.abs(e-along)});return{P,S,len,rimIn:home,rimOut:r.rim&&sg<0}}
+  const[t,n,nd,c]=turn,g2=DIRS[nd],Px=c-25*sg,s1=Px-40*sg;push({x:at(along)[0],y:at(along)[1],d,rd:r,len:(s1-along)*sg});const a=d*PI/2,b0=at(s1);push({turn:1,cx:b0[0]-Math.sin(a)*40,cy:b0[1]+Math.cos(a)*40,a,d:nd,len:40*PI/2});
   const o=r;r=n;d=nd;const e=(r.ax=='H'?b0[0]:b0[1])+40*(g2[0]+g2[1]);along=e}
  return{P,S,len}}
 function spot(r,s,hint){const P=r.P;let k=hint|0;while(k<P.length-1&&s>P[k].s0+P[k].len)k++;while(k>0&&s<P[k].s0)k--;const p=P[k],q=s-p.s0;if(p.turn){const b=p.a+q/40;return[p.cx+Math.sin(b)*40,p.cy-Math.cos(b)*40,b,k]}const f=DIRS[p.d];return[p.x+f[0]*q,p.y+f[1]*q,p.d*PI/2,k]}
 let cn=1;const crnd=()=>hash(cn++,57.3);
 function newCar(i){const[type,col,col2]=FLEET[i],c={id:i,type,col,col2,v:0,roll:0,max:58+hash(i,8)*16,x:0,y:0,a:0,hide:1,wait:i*.15,k:0};return c}
-const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
-function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
+const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];const q=c.r.P[c.k];c.e=0;if(!q.turn){c.rd=q.rd;if(q.rd.rim)c.e=Math.max(0,q.rd.lo-(q.rd.ax=='H'?c.x:c.y))}while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
+function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&!(o.e&&o.rd!==r.P[0].rd)&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
  if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.hide=0;place(c);return 1}
 /* is any of this car still in the junction? */
 const inBox=(o,t,m)=>{const co=Math.abs(Math.cos(o.a)),si=Math.abs(Math.sin(o.a)),D=CAR[o.type];return Math.abs(o.x-t.x)<m+D.L/2*co+D.W/2*si&&Math.abs(o.y-t.y)<m+D.L/2*si+D.W/2*co};
@@ -812,7 +815,7 @@ function drive(c,dt,all){const r=c.r,hl=CAR[c.type].L/2;let room=500;
   else if(to<46)for(const o of all){if(o===c)continue;if(to>=-2&&Math.abs(Math.sin(o.a-c.a))>.5&&inBox(o,q.t,46)){room=Math.min(room,to);break}if(o.v>14)continue;const p=spot(r,q.s+hl+120,c.k),p2=spot(r,q.s+hl+190,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<44||Math.hypot(o.x-p2[0],o.y-p2[1])<44||Math.hypot(o.x-(p[0]+p2[0])/2,o.y-(p[1]+p2[1])/2)<44){room=Math.min(room,Math.max(0,to));break}}
   break}
  if(c.hold!=null&&c.hold>c.s)room=Math.min(room,c.hold-c.s);
- for(const o of all){if(o===c)continue;const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)+Math.abs(dy)>340)continue;const da=o.a-c.a,cs=Math.abs(Math.cos(da)),sn=Math.abs(Math.sin(da)),oh=CAR[o.type].L/2*cs+17*sn,near=20+(o.ap===c.ap?CAR[o.type].L/2*sn:0);
+ for(const o of all){if(o===c)continue;const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)+Math.abs(dy)>340||(c.e||o.e)&&c.rd!==o.rd)continue;const da=o.a-c.a,cs=Math.abs(Math.cos(da)),sn=Math.abs(Math.sin(da)),oh=CAR[o.type].L/2*cs+17*sn,near=20+(o.ap===c.ap?CAR[o.type].L/2*sn:0);
   for(let d=8;d<226;d+=12){const p=spot(r,c.s+d,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<near){if(d>10||o.s>c.s)room=Math.min(room,Math.max(0,d-hl-oh-14));break}}}
  let bend=c.max;for(let i=c.k;i<r.P.length&&i<c.k+3;i++){const p=r.P[i];if(p.turn&&c.s>p.s0-46&&c.s<p.s0+p.len+12)bend=30}
  const want=Math.min(bend,Math.sqrt(2*52*room));c.brake=want<c.v-1.5||c.v<2?1:0;c.v+=Math.max(-150*dt,Math.min(34*dt,want-c.v));if(c.v<0)c.v=0;c.s+=c.v*dt;c.roll+=c.v*dt;if(c.s>=r.len-2){c.hide=1;c.wait=.4+crnd()*2;return}place(c)}
@@ -911,8 +914,8 @@ function drawSite(n){if(!DECKED[n.I.name])return drawCaged(n);const I=n.I,m=n.p,
    for(const[u,v,i]of[[.3,.7,0],[.72,.4,1]]){const[a,b]=iso(x0+(x1-x0)*u,y0+(y1-y0)*v,z);g.save();g.translate(a,b);person({k:'work',c:i?CREAM:ORNG,c2:'#3E6F8E',hat:'cap',hc:BRASS,skin:i*2,m:i?-1:1,front:1,arm:1.2+Math.sin(T*5+i)*.6},T);g.restore()}}}
  g.restore();dust(n)}
 function dust(n){const I=n.I,n1=I.fall?16:7,sp=I.fall?1:.45;if(!still)for(let i=0;i<n1;i++){const q2=(T*(I.fall?.7:.4)+hash(i,7))%1,e=i%2,a=e?n.x0+(n.x1-n.x0)*hash(i,8):n.x1+4,b=e?n.y1+4:n.y0+(n.y1-n.y0)*hash(i,9),[c,d]=iso(a,b,q2*24*sp);Ci(c+(e?-1:1)*q2*18,d,(5+q2*17)*sp+2,C('#E3D7B6',1,+(.75*(1-q2)*Math.min(1,q2*8)).toFixed(2)),(4+q2*12)*sp+1.4)}}
-function drawCrane(n){const I=n.I,H=I.main.p.h*I.k+58,z=H,[a,b]=iso(n.cx,n.cy),k=C(BRASS,.95),kd=C(BRASS,.6);ln([[a-3.4,b],[a-3.4,b-z]],k,1.8);ln([[a+3.4,b+1],[a+3.4,b-z]],kd,1.8);for(let y=0;y<z-8;y+=9)ln([[a-3.4,b-y],[a+3.4,b-y-9],[a+3.4,b-y]],k,.9);R(a-6,b-z-9,12,10,C(ORNG,.95),1.5);R(a-4,b-z-7,5,5,E('#A9D9D6','#ffe6a4'));SKYQ.push(()=>jib(n,z))}
-function jib(n,z){const I=n.I,q=1.05+Math.sin(T*.55+I.id)*.8,c=Math.cos(q),s=Math.sin(q),P=(r,h=0)=>iso(n.cx+c*r,n.cy+s*r,z+4+h),k=C(BRASS,.95);ln([P(-38),P(118)],k,2.4);ln([P(-30,9),P(96,7)],k,1.4);for(let r=-30;r<100;r+=11)ln([P(r,0),P(r+5.5,8),P(r+11,0)],k,.8);ln([P(-38),P(0,20),P(112)],C(INK,.8),.9);ln([P(0,0),P(0,20)],k,2);{const w=P(-34);R(w[0]-6,w[1]-1,12,11,C(INK,.9),1)}
+function drawCrane(n){const I=n.I,H=I.main.p.h*I.k+58,z=H,[a,b]=iso(n.cx,n.cy),q=GR.crane||[BRASS,ORNG],k=C(q[0],.95),kd=C(q[0],.6);if(q[2]){ln([[a-17,b+3],[a,b-z]],kd,3.6);ln([[a+17,b+3],[a,b-z]],kd,3.6);ln([[a,b+2],[a,b-z-10]],k,5);Ci(a,b-20,15,C(q[1],.9));Ci(a,b-20,11.5,C(q[0],.6));for(let i=0;i<4;i++){const u=i*PI/4;ln([[a-Math.cos(u)*13,b-20-Math.sin(u)*13],[a+Math.cos(u)*13,b-20+Math.sin(u)*13]],C(q[1],.9),1.6)}SKYQ.push(()=>jib(n,z));return}ln([[a-3.4,b],[a-3.4,b-z]],k,1.8);ln([[a+3.4,b+1],[a+3.4,b-z]],kd,1.8);for(let y=0;y<z-8;y+=9)ln([[a-3.4,b-y],[a+3.4,b-y-9],[a+3.4,b-y]],k,.9);R(a-6,b-z-9,12,10,C(q[1],.95),1.5);R(a-4,b-z-7,5,5,E('#A9D9D6','#ffe6a4'));SKYQ.push(()=>jib(n,z))}
+function jib(n,z){const I=n.I,q=1.05+Math.sin(T*.55+I.id)*.8,c=Math.cos(q),s=Math.sin(q),P=(r,h=0)=>iso(n.cx+c*r,n.cy+s*r,z+4+h),k=C((GR.crane||[BRASS])[0],.95),wood=(GR.crane||[])[2];if(wood){ln([P(-34,-6),P(108,26)],k,4.4);ln([P(-34,-6),P(0,20),P(108,26)],C(INK,.8),1)}else{ln([P(-38),P(118)],k,2.4);ln([P(-30,9),P(96,7)],k,1.4);for(let r=-30;r<100;r+=11)ln([P(r,0),P(r+5.5,8),P(r+11,0)],k,.8);ln([P(-38),P(0,20),P(112)],C(INK,.8),.9);ln([P(0,0),P(0,20)],k,2)}{const w=P(-34);R(w[0]-6,w[1]-1,12,11,C(INK,.9),1)}
  const r=62+Math.sin(T*.8+I.id*2)*26,h=P(r),drop=z*(1-I.p*.72)*(.55+.12*Math.sin(T*.9)),e=[h[0]+Math.sin(T*1.7)*2.4,h[1]+Math.max(16,drop)];ln([h,e],C(INK,.8),1);if(I.fall)Ci(e[0]+Math.sin(T*3.4)*16,e[1]+5,7.5,C('#33454A',.95));else{ln([[e[0]-13,e[1]+8],[e[0],e[1]],[e[0]+13,e[1]+8]],C(INK,.8),.8);R(e[0]-17,e[1]+7,34,4.4,C(RUST,.95))}Ci(P(0,22)[0],P(0,22)[1],2,Math.sin(T*4)>0?'#ff6b4a':C(RUST,1))}
 
 /* one part of a lot: its painting, then whatever moves on it */
@@ -940,7 +943,23 @@ function dimAt(x){const o=S.outage;if(!o||!o.phase)return 0;if(o.phase==1)return
 let Z=.7,TOP=170,VW=1600,VH=600;                  // scale, horizon on the screen, view size
 const rect3=(x0,y0,x1,y1,c)=>p3([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],c);
 /* the look of the ground in 1958; an age may change any line of it */
-const GR0={grass:'#A9CDB0',tuft:'#7FB391',cell:'#D9CFAE',grid:'#CBBF98',walk:'#EADFC2',curb:'#C9BD98',lip:'#FBF3DE',road:'#5C8482',gut:'#4A7070',hole:'#6B9492',sea:'#3E9AA6',deep:'#2F8593',ice:'#CFE3E6',ice2:'#B9D3D8',stone:'#B8AC8A',lamp:'255,205,110',dash:1,zebra:1,pave:1,over:0,under:0};
+const GR0={grass:'#A9CDB0',tuft:'#7FB391',cell:'#D9CFAE',grid:'#CBBF98',walk:'#EADFC2',curb:'#C9BD98',lip:'#FBF3DE',road:'#5C8482',gut:'#4A7070',hole:'#6B9492',sea:'#3E9AA6',deep:'#2F8593',ice:'#CFE3E6',ice2:'#B9D3D8',stone:'#B8AC8A',lamp:'255,205,110',dash:1,zebra:1,pave:1,over:0,under:0,cross:0,mid:0,crane:0};
+const midC=()=>C(GR.mid?GR.mid[1]:BRASS,1);
+/* how each age marks the place to walk across: u runs with the walker, v across the crossing */
+const CROSS={
+ stones(P,q,c){for(let i=0;i<6;i++){const u=-46+i*15.6,s=(i%2)*3-1.5;q(u,-9+s,u+12,9+s,c[i%2])}},
+ setts(P,q,c){q(-48,-11,48,11,c[1]);for(let i=0;i<12;i++)for(let k=0;k<3;k++)q(-47+i*8,-10+k*7,-41+i*8,-4.6+k*7,c[0])},
+ lines(P,q,c){q(-48,-11,48,-8,c[0]);q(-48,8,48,11,c[0]);for(let i=0;i<5;i++){const u=-38+i*19;p3([[...P(u-6,0)],[...P(u,-5)],[...P(u+6,0)],[...P(u,5)]],C(c[1],1))}},
+ studs(P,q,c){for(let i=0;i<12;i++)for(const v of[-10,10]){const[a,b]=iso(...P(-45+i*8.2,v));Ci(a,b,2.7,C(c[1],1),1.7);Ci(a,b-.7,2,C(c[0],1),1.2)}},
+ chevron(P,q,c){for(let i=0;i<7;i++){const u=-46+i*13;p3([P(u,-11),P(u+6,-11),P(u+12,0),P(u+6,11),P(u,11),P(u+6,0)],C(c[i%2],1))}},
+ ladder(P,q,c){q(-48,-12,48,-9,c[0]);q(-48,9,48,12,c[0]);for(let i=0;i<7;i++)q(-45+i*14,-9,-40+i*14,9,c[1])},
+ neon(P,q,c){for(let i=0;i<9;i++)p3([P(-46+i*10.6,-11),P(-42+i*10.6,-11),P(-42+i*10.6,11),P(-46+i*10.6,11)],E(c[i%2],c[i%2]))},
+ discs(P,q,c){for(let i=0;i<6;i++){const[a,b]=iso(...P(-40+i*16,0));Ci(a,b,9.4,C(c[i%2],1),5.4);Ci(a,b,5.2,C(GR.road,1),3)}},
+ leaves(P,q,c){for(let i=0;i<7;i++){const u=-41+i*13.6,s=i%2?1:-1;p3([P(u-6,-9*s),P(u+3,-8*s),P(u+6,0),P(u+5,9*s),P(u-3,7*s),P(u-6,0)],C(c[i%2],1))}},
+ caps(P,q,c){for(let i=0;i<6;i++){const[a,b]=iso(...P(-40+i*16,i%2?4:-4)),r=i%3?8:10;Ci(a,b,r,C(c[0],1),r*.577);Ci(a-2,b-1,2,C(c[1],1),1.2);Ci(a+3,b+1,1.6,C(c[1],1),1)}},
+ hexes(P,q,c){for(let i=0;i<6;i++){const u=-40+i*16,h=(r,k)=>p3([0,1,2,3,4,5].map(n=>P(u+Math.cos(n*PI/3)*r,Math.sin(n*PI/3)*r*1.1)),k);h(8.6,E(c[0],c[0]));h(5,C(GR.road,1));h(2.4,E(c[1],c[1]))}},
+ lozenge(P,q,c){for(let i=0;i<5;i++){const u=-38+i*19;p3([P(u-9,0),P(u,-11),P(u+9,0),P(u,11)],C(c[0],1));p3([P(u-5,0),P(u,-6),P(u+5,0),P(u,6)],C(c[1],1))}}};
+function crossAt(x,y,H){const c=GR.cross,P=H?(u,v)=>[x+v,y+u]:(u,v)=>[x+u,y+v],q=(a,b,d,e,k)=>p3([P(a,b),P(d,b),P(d,e),P(a,e)],C(k,1));CROSS[c[0]](P,q,c.slice(1))}
 let GR=GR0;
 const quay=w=>w.sea>0?450+PX*w.q+76:380+PY*w.q+76;
 const crossings=(w,r)=>[...w.ints.values()].filter(t=>(r.ax=='H'?t.j:t.i)===r.n);
@@ -955,10 +974,10 @@ function ground(){const w=W,far=4200,v0=w.v0,Q=w.sea?quay(w):0;g.fillStyle=Ct(GR
  for(const y of Hs)rect3(-far,y-53,ex+1,y+51,lip);for(const x of Vs)if(x!==rv)rect3(x-53,-far,x+51,ey+1,lip);
  for(const y of Hs)rect3(-far,y-50,ex,y+50,rd);for(const x of Vs)if(x!==rv)rect3(x-50,-far,x+50,ey,rd);
  for(const y of Hs){let a=-far;for(const x of Vs.concat(far)){if(x===rv)continue;rect3(a,y-50,Math.min(x-50,ex),y-46,dk);a=x+50}}for(const x of Vs){if(x===rv)continue;let a=-far;for(const y of Hs.concat(far)){rect3(x-50,a,x-46,Math.min(y-50,ey),dk);a=y+50}}
- const off=(d,a)=>a.every(q=>q===rv||Math.abs(d-q)>92),B=C(BRASS,1),K=C(CREAM,1),d0=Math.floor((v0-2600)/34)*34;
+ const off=(d,a)=>a.every(q=>q===rv||Math.abs(d-q)>92),B=midC(),K=C(CREAM,1),d0=Math.floor((v0-2600)/34)*34;
  if(GR.over)GR.over({w,Hs:Hs,Vs:Vs.filter(x=>x!==rv),rv,ex,ey,d0,off,far});
  if(GR.dash)for(const y of Hs)for(let d=d0;d<Math.min(ex-70,d0+5600);d+=34)if(off(d+9,Vs))rect3(d,y-1.2,d+18,y+1.2,B);if(GR.dash)for(const x of Vs)if(x!==rv)for(let d=d0;d<Math.min(ey-70,d0+5600);d+=34)if(off(d+9,Hs))rect3(x-1.2,d,x+1.2,d+18,B);
- for(const y of Hs)for(const x of Vs){if(x===rv)continue;const e=w.sea>0&&x+50>=ex,s=w.sea<0&&y+50>=ey;if(GR.zebra)for(let i=0;i<8;i++){const q=-45+i*12;rect3(x-76,y+q,x-54,y+q+6.5,K);if(!e)rect3(x+54,y+q,x+76,y+q+6.5,K);rect3(x+q,y-76,x+q+6.5,y-54,K);if(!s)rect3(x+q,y+54,x+q+6.5,y+76,K)}
+ for(const y of Hs)for(const x of Vs){if(x===rv)continue;const e=w.sea>0&&x+50>=ex,s=w.sea<0&&y+50>=ey;if(GR.cross){crossAt(x-65,y,1);if(!e)crossAt(x+65,y,1);crossAt(x,y-65,0);if(!s)crossAt(x,y+65,0)}else if(GR.zebra)for(let i=0;i<8;i++){const q=-45+i*12;rect3(x-76,y+q,x-54,y+q+6.5,K);if(!e)rect3(x+54,y+q,x+76,y+q+6.5,K);rect3(x+q,y-76,x+q+6.5,y-54,K);if(!s)rect3(x+q,y+54,x+q+6.5,y+76,K)}
   if(GR.dash){rect3(x-84,y+2,x-80.5,y+48,K);if(!e)rect3(x+80.5,y-48,x+84,y-2,K);rect3(x-48,y-84,x-2,y-80.5,K);if(!s)rect3(x+2,y+80.5,x+48,y+84,K)}if(GR.hole)for(const[a,b]of[[-150,12],[24,160],[150,-14]]){if(e&&a>90||s&&b>90)continue;const[c,d]=iso(x+a,y+b);Ci(c,d,8,dk,4.6);Ci(c,d,6,C(GR.hole,1),3.4)}}
  const water=C(S.iced?GR.ice:GR.sea,1),deep=C(S.iced?GR.ice2:GR.deep,1),wall=(p,q,c)=>p3([[...p,0],[...q,0],[...q,-15],[...p,-15]],C(GR.stone,c));
  if(rv!=null){rect3(rv-50,-far,rv+50,far,water);p3([[rv-50,-far,0],[rv-50,far,0],[rv-50,far,-15],[rv-50,-far,-15]],C(GR.stone,LX+.1));rect3(rv-50,-far,rv-22,far,deep);p3([[rv-50,-far,0],[rv-50,far,0],[rv-37,far,0],[rv-37,-far,0]],C(GR.stone,LX+.12));for(const x of[rv-53,rv+50])rect3(x,-far,x+3,far,K);
@@ -991,29 +1010,69 @@ function boatNode(b){const n=b.nd||(b.nd={mv:1,z0:-14,wx:30,live:t=>{const y=Mat
    MOVERS — cars, walkers, the monorail
    ====================================================================== */
 const nodeOf=(o,x,y,rx,ry,h,wx,live)=>{const n=o.nd||(o.nd={mv:1,z0:0,live});n.x0=x-rx;n.x1=x+rx;n.y0=y-ry;n.y1=y+ry;n.h=h;n.wx=wx;n.sb=bounds(n);return n};
-const edgeFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-84)/34));
+const edgeFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-20)/34));
 function carNode(c){const D=CAR[c.type],co=Math.abs(Math.cos(c.a)),si=Math.abs(Math.sin(c.a));return nodeOf(c,c.x,c.y,D.L/2*co+D.W/2*si,D.L/2*si+D.W/2*co,c.type=='float'?86:58,10,c.fn||(c.fn=t=>carArt(c,t)))}
-function carArt(c,t){const f0=edgeFade(c.x,c.y);if(f0<=0)return;g.globalAlpha=f0;const q=c.a/(PI/2),sq=Math.abs(q-Math.round(q))<.001,D=CAR[c.type],show=c.type=='banner'||c.type=='band'||c.type=='float';if(!sq){KIT.car(c,t);g.globalAlpha=1;return}
+function carArt(c,t){const f0=c.e?wayEnd(c.e):1;if(f0<=0)return;g.globalAlpha=f0;const q=c.a/(PI/2),sq=Math.abs(q-Math.round(q))<.001,D=CAR[c.type],show=c.type=='banner'||c.type=='band'||c.type=='float';if(!sq){KIT.car(c,t);g.globalAlpha=1;return}
  const e=(D.L+D.W)/2,b=show?[-e*KX-20,-e*KY-90,e*KX*2+40,e+110]:[-e*KX-14,-e*KY-64,e*KX*2+28,e+80],[x,y]=iso(c.x,c.y);let n,f,o={};
  if(show){n=12;f=Math.floor(t*12)%12;o={v:c.v}}else{const r=((Math.floor((c.roll/6.7)/(TAU/3)*4)%4)+4)%4,bl=(c.type=='police'||c.type=='fire')&&Math.sin(t*9)>0?1:0;n=c.type=='police'||c.type=='fire'?16:8;f=r+(c.brake?4:0)+bl*8;o={r,bl}}
  pose(c,c.type+(((Math.round(q)%4)+4)%4),n,f,b,x,y,()=>{const k={x:c.x,y:c.y,roll:c.roll,v:c.v};c.x=c.y=0;c.v=show?o.v:0;c.roll=show?0:o.r/4*TAU/3*6.7;KIT.car(c,show?f/12*TAU/6.4*2:o.bl?.1:.5);Object.assign(c,k)});g.globalAlpha=1}
-function beams(c){if(KIT.nobeam)return;if(N<.3||edgeFade(c.x,c.y)<1)return;const D=CAR[c.type];if(c.type=='banner'||c.type=='band')return;const f=[Math.cos(c.a),Math.sin(c.a)],s=[-f[1],f[0]];for(const k of[1,.62]){const L=125*k,w=34*k+8,p=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([p(D.L/2,-13),p(D.L/2+L,-w),p(D.L/2+L+10,0),p(D.L/2+L,w),p(D.L/2,13)],`rgba(255,236,170,${(.1*N).toFixed(3)})`)}const a=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([a(-D.L/2,-15),a(-D.L/2,15),a(-D.L/2-20,18),a(-D.L/2-20,-18)],`rgba(255,80,50,${((c.brake?.34:.15)*N).toFixed(3)})`)}
+function beams(c){if(KIT.nobeam)return;if(N<.3||c.e)return;const D=CAR[c.type];if(c.type=='banner'||c.type=='band')return;const f=[Math.cos(c.a),Math.sin(c.a)],s=[-f[1],f[0]];for(const k of[1,.62]){const L=125*k,w=34*k+8,p=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([p(D.L/2,-13),p(D.L/2+L,-w),p(D.L/2+L+10,0),p(D.L/2+L,w),p(D.L/2,13)],`rgba(255,236,170,${(.1*N).toFixed(3)})`)}const a=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([a(-D.L/2,-15),a(-D.L/2,15),a(-D.L/2-20,18),a(-D.L/2-20,-18)],`rgba(255,80,50,${((c.brake?.34:.15)*N).toFixed(3)})`)}
 let UMB=[ORNG,T2,PINK,BRASS,CREAM,'#3E6F8E'];
 function walkArt(q,t,m,front,s,c){g.save();Ci(1.5,.4,7,SHADE(),3.2);if(q.dog){g.save();g.translate(m*20,front?10:-10);Ci(0,0,8,SHADE(),2.6);KIT.dog(q.go?t:0,m,front);g.restore();ln([[m*6,-15],[m*23,(front?10:-10)-9]],C(INK,1),.8)}g.translate(0,-Math.abs(c)*.9);if(q.bot)KIT.robot(t,m,front,s);else person({...q.o,m,front,s,q:c,umb:q.um?UMB[q.id%6]:0,carry:q.um?'':q.o.carry,hat:q.um?'':q.o.hat},t);g.restore()}
 function walker(q,t){const f0=edgeFade(q.x,q.y)*q.vis;if(f0<=.01)return;const px=q.dy?q.off:0,py=q.dx?q.off:0,[a,b]=iso(q.x+px,q.y+py),m=q.dx>0||q.dy<0?1:-1,front=q.dx>0||q.dy>0||(!q.dx&&!q.dy)?1:0,f=q.go?((Math.floor(q.p/TAU*16)%16)+16)%16:16,big=q.dog||q.um||q.bot||q.o.carry=='balloon';if(f0<1)g.globalAlpha=f0;
  pose(q,m+'/'+front+'/'+(q.um?1:0),17,f,big?[-52,-90,104,108]:[-30,-62,60,72],a,b,()=>walkArt(q,f/16*2,m,front,f==16?0:Math.sin((f+.5)/16*TAU),f==16?0:Math.cos((f+.5)/16*TAU)));g.globalAlpha=1}
 
 /* the monorail: a beam down the middle of one street, a train that keeps the old timetable */
-const RP=PX/8,railFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-90)/420));
-function railNodes(w){const r=w.rail,o=[];if(!r)return o;const span=RP;for(let k=Math.floor((r.lo-450)/span)-1;450+k*span<r.hi;k++){const x=450+k*span+span/2;if(x+r.c<w.v0+90)continue;const al=railFade(x,r.c);const n={x0:x-span/2,x1:x+span/2,y0:r.c-6,y1:r.c+6,z0:RZ-10,h:RZ+2,wx:6,bx:x};n.live=()=>{const[a,b]=iso(x,r.c);blit(sprite('beam',[-50,-130,100,80],()=>KIT.beam(span)),a,b,0,al)};n.sb=bounds(n);n.sb[3]-=RZ-30;o.push(n);if(((k%4)+4)%4!=2)continue;
+const RP=PX/8;
+function railNodes(w){const r=w.rail,o=[];if(!r)return o;const span=RP;for(let k=Math.floor((r.lo-450)/span)-1;450+k*span<r.hi;k++){const x=450+k*span+span/2;if(r.rim&&x<=r.lo)continue;const al=1;const n={x0:x-span/2,x1:x+span/2,y0:r.c-6,y1:r.c+6,z0:RZ-10,h:RZ+2,wx:6,bx:x};n.live=()=>{const[a,b]=iso(x,r.c);blit(sprite('beam',[-50,-130,100,80],()=>KIT.beam(span)),a,b,0,al)};n.sb=bounds(n);n.sb[3]-=RZ-30;o.push(n);if(((k%4)+4)%4!=2)continue;
    const px=x,road=[450+Math.round((px-450)/PX)*PX].some(v=>Math.abs(v-px)<70);if(!road){const p={x0:px-5,x1:px+5,y0:r.c-5,y1:r.c+5,z0:0,h:RZ,wx:10};p.live=()=>{const[a,b]=iso(px,r.c);blit(sprite('pylon',[-30,-110,60,125],()=>KIT.pylon()),a,b,0,al)};p.sb=bounds(p);o.push(p)}}
  const sx=w.stop=stopX(w),y=r.c;const st={x0:sx-74,x1:sx+74,y0:y+13,y1:y+58,z0:RZ-12,h:RZ+58,wx:20};st.live=()=>{const[a,b]=iso(sx,y);blit(sprite('halt',[-140,-200,290,260],()=>KIT.halt()),a,b)};st.sb=bounds(st);o.push(st);
  for(let i=0;i<3;i++){const px=sx-30+i*26,py=y+32+i*5;const p={mv0:1,x0:px-2,x1:px+2,y0:py-2,y1:py+2,z0:RZ-4,h:RZ+44,wx:14};const q={o:FO[[0,9,4][i]],id:i};p.live=t=>{if(S.waiting<=i)return;const[a,b]=iso(px,py,RZ-5);pose(q,'w',1,0,[-30,-62,60,72],a,b,()=>person({...q.o,m:-1,front:0},0))};p.sb=bounds(p);p.on=1;o.push(p)}
  return o}
-const railAt=(w,x)=>{const r=w.rail,a=Math.max(r.lo,w.v0-r.c)-160,b=Math.min(r.hi,r.c+(w.cx+1250)/KX)+160;return a+(x+S.train)/(1600+2*S.train)*(b-a)};
+const railAt=(w,x)=>{const r=w.rail,a=r.lo-(r.rim?EXT:160),b=Math.min(r.hi,r.c+(w.cx+1250)/KX)+160;return a+(x+S.train)/(1600+2*S.train)*(b-a)};
 const stopX=w=>{const x=railAt(w,S.station),c=450+Math.round((x-450)/PX)*PX;return Math.abs(x-c)<150?c+(x<c?-165:165):x};
 function trainNodes(list){const w=W,m=S.monorail;if(!w.rail||!m||!m.active)return;const y=w.rail.c;let x=railAt(w,m.x);const s=railAt(w,S.station);x+=(w.stop-s)*Math.max(0,1-Math.abs(x-s)/420);
- for(let i=0;i<3;i++){const cx=x-(i-1)*78,k=w.tr=w.tr||[{},{},{}],n=nodeOf(k[i],cx,y,38.5,13,RZ+40,16,0);n.z0=RZ;n.live=()=>{const al=railFade(cx,y);if(al<=0)return;const[a,b]=iso(cx,y),e=i==0?1:i==2?-1:0;blit(sprite('train'+e,[-60,-160,120,110],()=>KIT.train(e)),a,b,0,al)};n.sb=bounds(n);list.push(n)}}
+ for(let i=0;i<3;i++){const cx=x-(i-1)*78,k=w.tr=w.tr||[{},{},{}],n=nodeOf(k[i],cx,y,38.5,13,RZ+40,16,0);n.z0=RZ;const e=i==0?1:i==2?-1:0,art=(a,b,al)=>blit(sprite('train'+e,[-60,-160,120,110],()=>KIT.train(e)),a,b,0,al),d=w.rail.rim?w.rail.lo-cx:0;if(d>0){const f=wayEnd(d);if(f<=0)continue;const[a,b,s]=wayPt(1,y,d);g.save();g.translate(a,b);g.scale(s,s);art(0,0,f);g.restore();continue}n.live=()=>art(...iso(cx,y),1);n.sb=bounds(n);list.push(n)}}
+
+/* ======================================================================
+   THE OUTSKIRTS — past the last corner the streets run on, narrowing,
+   between houses and trees until they are lost at the horizon. A road is
+   straight in the plan; wayAt() says how far up the paper it has got and
+   how small things are there.
+   ====================================================================== */
+const hm=(a,b,t)=>'#'+mx(hx(a),hx(b),t).map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const OUTL=210,OUTH=OUTL*KY,WAY=(()=>{const n=64,t=[[0,0,1]],k=q=>1-.9*Math.pow(q,1.5);let e=0;for(let i=1;i<=n;i++){e+=OUTL/n/k((i-.5)/n);t.push([e,OUTL*i/n,k(i/n)])}return t})(),EXT=WAY[64][0];
+function wayAt(e){if(e<=0)return[e,1];let a=0,b=64;while(b-a>1){const m=a+b>>1;WAY[m][0]<=e?a=m:b=m}const A=WAY[a],B=WAY[b],u=Math.min(1,(e-A[0])/(B[0]-A[0]));return[A[1]+(B[1]-A[1])*u,A[2]+(B[2]-A[2])*u]}
+/* a point e beyond the last corner of a road, v to its side */
+function wayPt(H,c,e,v=0){const lo=W.v0-c,[p,k]=wayAt(e),b=H?iso(lo-p,c):iso(c,lo-p),d=H?iso(0,v):iso(v,0);return[b[0]+d[0]*k,b[1]+d[1]*k,k]}
+/* every street that reaches the edge of the drawing where it can be seen */
+function waysOut(w){if(w.ways)return w.ways;const o=[],add=(H,c,wet)=>{const x=wayPt(H,c,0)[0]-w.cx;if(Math.abs(x)<1500)o.push({H,c,wet,x})};for(let j=-6;j<=6;j++)if(!(w.sea<0&&j>w.q))add(1,380+PY*j,0);for(let i=-7;i<=7;i++)if(!(w.sea>0&&i>w.q))add(0,450+PX*i,i===w.river);return w.ways=o}
+function wayBand(r,a,b,c,e0=-90,e1=EXT){const L=[],R1=[],n=e1-e0>200?26:3;for(let i=0;i<=n;i++){const e=e0+(e1-e0)*i/n,p=wayPt(r.H,r.c,e,a),q=wayPt(r.H,r.c,e,b);L.push([p[0],p[1]]);R1.unshift([q[0],q[1]])}poly(L.concat(R1),c)}
+/* is this spot, h above the town's edge, clear of every road and of the water? */
+function wayClear(w,x,h,m){const q=h/OUTH,k=1-.9*Math.pow(q,1.5);for(const r of waysOut(w)){const cx=w.cx+r.x+(r.H?-1:1)*OUTL*KX*q;if(Math.abs(x-cx)<136*k+m)return 0}if(w.sea){const s=w.cx+quayRim(w)+(w.sea>0?1:-1)*OUTL*KX*q;if((x-s)*w.sea>-m-30)return 0}return 1}
+const quayRim=w=>{const Q=quay(w);return(w.sea>0?iso(Q,w.v0-Q):iso(w.v0-Q,Q))[0]-w.cx};
+function stampLot(name,x,y,k){const o=TPL[name];if(!o)return;const[a,b]=iso(o.ax+o.w/2,o.ay-60);g.save();g.translate(x,y);g.scale(k,k);g.translate(-a,-b);
+ const P=o.parts.filter(p=>!p.flat),done=new Set,one=p=>{if(p.tree!=null){g.save();g.translate(...iso(p.tx,p.ty));KIT.tree(p.tree%20,SEASON);g.restore()}else if(p.draw)p.draw()},go=p=>{if(done.has(p))return;done.add(p);for(const q of P)if(q!==p&&behind(q,p)>0)go(q);one(p)};o.parts.filter(p=>p.flat).forEach(one);P.forEach(go);g.restore()}
+function outskirts(){const w=W,near=[...w.ints.values()].filter(t=>Math.abs(t.x+t.y-w.v0)<330).map(t=>(t.x-t.y)*KX),nearX=x=>{let d=9;for(const c of near)d=Math.min(d,(Math.abs(x-c)-190)/80);return Math.max(0,Math.min(1,d))},y0=w.top,L=w.cx-1400,far=OUTH-3,hz=GR.haze||GR.walk;
+ // the land, in three flat steps toward the air
+ const land=(h,am,ph,c)=>{g.fillStyle=c;g.beginPath();g.moveTo(L,y0+3);for(let x=L;x<=L+2800;x+=40)g.lineTo(x,y0-h-Math.sin(x*.0061+ph+w.seed%7)*am-Math.sin(x*.0137+ph)*am*.5);for(let x=L+2800;x>=L;x-=20)g.lineTo(x,y0+(h<OUTH*.3?3+(10+Math.sin(x*.021+w.seed%5)*7+Math.sin(x*.053)*4)*nearX(x):3));g.fill()};
+ g.save();g.translate(w.cx,y0-far);g.scale(.72,.72);g.translate(-w.cx,-y0-3);KIT.rim();g.restore();
+ land(far-2,0,0,Ct(hm(GR.grass,hz,.42),.9));land(OUTH*.62,7,1,Ct(hm(GR.grass,hz,.2),.9));land(OUTH*.27,6,3,Ct(GR.grass,.9));
+ // water runs on to the far shore
+ if(w.sea){const s=w.sea,Y=y0+36,X=w.cx+quayRim(w),q=(o,y)=>[X+s*((y0-y)*KX/KY+o),y],T2=y0-far+2,e=w.cx+s*1500,quad=(o0,o1,c,k=.1)=>poly([q(o0,Y),q(o0*k,T2),o1===null?[e,T2]:q(o1*k,T2),o1===null?[e,Y]:q(o1,Y)],c);quad(0,null,C(S.iced?GR.ice:GR.sea,1));quad(0,30*KX,C(GR.stone,LX+.14));quad(30*KX,120*KX,C(S.iced?GR.ice2:GR.deep,1),.25)}
+ const O=waysOut(w),dry=O.filter(r=>!r.wet),wk=Ct(GR.walk,.8),lip=Ct(GR.lip,.5),rd=C(GR.road,1,1,.22),dk=C(GR.gut,1,1,.2);
+ for(const r of O)if(r.wet){wayBand(r,-75,75,wk,-62);wayBand(r,-50,50,C(S.iced?GR.ice:GR.sea,1));wayBand(r,-50,-37,C(GR.stone,LX+.12));wayBand(r,-37,-22,C(S.iced?GR.ice2:GR.deep,1))}
+ for(const r of dry)wayBand(r,-75,75,wk,-62);for(const r of dry)wayBand(r,-53,52,lip,-72);for(const r of dry)wayBand(r,-50,50,rd,-82);for(const r of dry)wayBand(r,-50,-46,dk);
+ if(GR.dash)for(const r of dry)for(let e=6;e<EXT-40;e+=34)wayBand(r,-1.4,1.4,midC(),e,e+18);
+ // who lives out here: far ones first
+ const it=[];for(const[h,gap,k]of[[OUTH*.84,74,.3],[OUTH*.6,150,.46],[OUTH*.3,270,.62]])for(let i=0;i*gap<2600;i++){const x=L+60+i*gap+hash(i,h)*gap*.5;if(hash(i,h+3)<.72&&wayClear(w,x,h,150*k))it.push([x,y0-h,k,'home'+Math.floor(hash(i,h+7)*6)])}
+ for(const[h,gap,k]of[[OUTH*.9,17,.24],[OUTH*.72,34,.36],[OUTH*.46,52,.54],[OUTH*.18,60,.74],[OUTH*.03,29,.86]])for(let i=0;i*gap<2700;i++){const x=L+i*gap+hash(i,h+1)*gap*.7;if(hash(i,h+2)<.8&&wayClear(w,x,h,9*k))it.push([x,y0-h+hash(i,h+4)*5,k,Math.floor(hash(i,h+5)*20)])}
+ it.sort((a,b)=>a[1]-b[1]);for(const[x,y,k,n]of it){if(typeof n=='string'){stampLot(n,x,y,k);continue}g.save();g.translate(x,y);g.scale(k,k);KIT.tree(n,SEASON);g.restore()}}
+/* what drives out there, and the overhead line that goes with it */
+function wayCars(list){list.sort((a,b)=>b.e-a.e);for(const c of list){const r=c.rd,H=r.ax=='H',[a,b,k]=wayPt(H,r.c,c.e,(H?c.y:c.x)-r.c),[x,y]=iso(c.x,c.y);g.save();g.translate(a,b);g.scale(k,k);g.translate(-x,-y);carArt(c,T);g.restore()}}
+const wayEnd=e=>Math.max(0,Math.min(1,(EXT-e)/70));
+function wayRail(){const w=W,r=w.rail;if(!r||!r.rim)return;const L=[];for(let k=Math.floor((r.lo-450)/RP)+1;;k--){const x=450+k*RP+RP/2,e=r.lo-x;if(e<=0)continue;if(e>EXT-10)break;L.push([k,e])}
+ for(const[k,e]of L.reverse()){const[a,b,s]=wayPt(1,r.c,e);g.save();g.translate(a,b);g.scale(s,s);if(((k%4)+4)%4==2)KIT.pylon();KIT.beam(RP);g.restore()}}
 
 /* ======================================================================
    THE STAGE — who stands in front of whom, and one frame of the town
@@ -1038,7 +1097,7 @@ function events(dt){const w=W,p=S.parade,f=S.fire;
  if(p&&p.active&&!w.par&&w.main){w.par=1;w.clears.set(w.main.n,T);const r=trip(w,crnd,1,w.main,p.dir>0?0:2),r0=Math.max(0,span0(w,r));SHOW.forEach(([t,c],i)=>{const g0=guest(t,c,r,r0+60-i*112,24);g0.show=1;w.convoy.push(g0)})}
  if(w.par&&!w.convoy.some(c=>c.show)&&!(p&&p.active)){w.par=0;w.clears.delete(w.main.n)}
  const I=f&&f.phase&&f.b?w.insts.find(q=>q.u.b===f.b):null;w.burn=I;
- if(I&&!w.truck&&f.phase<3){const n=I.l.r?I.l.j+1:I.l.j,h=road(w,'H',n);if(h&&!w.clears.has(n)){const d=I.l.r?2:0,r=trip(w,crnd,1,h,d),X=I.x+80,hold=d==0?X-h.lo:h.hi-X;w.clears.set(n,T);const c=guest('fire','#D8402B',r,Math.max(40,hold-620),104);c.hold=hold;w.convoy.push(c);w.truck={c,n}}}
+ if(I&&!w.truck&&f.phase<3){const n=I.l.r?I.l.j+1:I.l.j,h=road(w,'H',n);if(h&&!w.clears.has(n)){const d=I.l.r?2:0,r=trip(w,crnd,1,h,d),X=I.x+80,hold=d==0?X-h.lo+(h.rim?EXT:0):h.hi-X;w.clears.set(n,T);const c=guest('fire','#D8402B',r,Math.max(40,hold-620),104);c.hold=hold;w.convoy.push(c);w.truck={c,n}}}
  if(w.truck){const c=w.truck.c;if(!I||f.phase==3)c.hold=null;if(c.hide||c.hold==null&&c.gone0==null){if(!c.hide)c.gone0=T;w.clears.delete(w.truck.n)}if(c.hide)w.truck=null}}
 /* how far along a straight trip the view begins */
 function span0(w,r){for(let s=0;s<r.len;s+=30){const p=spot(r,s,0);if(Math.abs((p[0]-p[1])*KX-w.cx)<760&&p[0]+p[1]>w.v0)return s-40}return 0}
@@ -1064,10 +1123,11 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  g.save();g._k=px*Z;const[tx,ty]=shiftOf();g.translate(tx,ty);g.scale(Z,Z);g.lineJoin='miter';
  const v=[-tx/Z-60,w.top-260,(VW-tx)/Z+60,w.top+(VH-TOP)/Z+40],flags=(s.extraLamps?1:0)+(s.iced?2:0)+(s.outage&&s.outage.phase==1?4:0);
  if(w.flags!==flags||w.gres!==RES){const old=SPR.get('gnd'+w.flags);if(old){for(const k in old.c)old.c[k].width=0;SPR.delete('gnd'+w.flags)}w.flags=flags;w.gres=RES}
- const gb=[v[0]-40,w.top-110,v[2]-v[0]+80,(VH-TOP)/Z+170];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();KIT.rim();OUT=o}));BUDGET-=60;
- if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-110],wetRoads),0,0,0,s.weather[1]);
+ const gb=[v[0]-40,w.top-210,v[2]-v[0]+80,(VH-TOP)/Z+270];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();outskirts();OUT=o}));BUDGET-=60;
+ if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-210],wetRoads),0,0,0,s.weather[1]);
+ const farC=[];for(const c of w.cars.concat(w.convoy))if(!c.hide&&c.e)farC.push(c);wayCars(farC);if(w.rail&&w.rail.rim)blit(sprite('wayrail',[wayPt(1,w.rail.c,EXT)[0]-60,w.top-230,OUTL*KX+190,330],wayRail));
  for(const n of FLAT)if(inView(n,v)&&(n.I.grow===undefined||n.I.grow>.2))drawNode(n);
- const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}
+ const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide||c.e)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}
  for(const q of w.walkers){if(!(q.vis>.01))continue;const n=nodeOf(q,q.x+(q.dy?q.off:0),q.y+(q.dx?q.off:0),4,4,48,12,q.fn||(q.fn=t=>walker(q,t)));if(inView(n,v))mv.push(n)}
  for(const b of w.boats)if(!b.gone&&b.y+b.x>w.v0-200){const n=boatNode(b);if(inView(n,v))mv.push(n)}trainNodes(mv);
  SKYQ.length=0;const mid=s.grow?s.grow:0;for(const n of order(mv)){if(!n.mv&&!inView(n,v))continue;drawNode(n)}void mid;
@@ -1076,7 +1136,7 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  if(LIVE[2]<.6&&!still&&s.weather[1]+s.weather[2]<.5){g.globalAlpha=.07*(1-LIVE[2]);g.fillStyle='#0b4350';for(let i=0;i<3;i++){const x=v[0]-300+((T*9+i*900)%(v[2]-v[0]+700)),y=w.top+110+i*170;g.beginPath();g.ellipse(x,y,150,50,-.2,0,TAU);g.ellipse(x+110,y+18,110,40,-.2,0,TAU);g.ellipse(x-90,y+24,90,32,-.2,0,TAU);g.fill()}g.globalAlpha=1}
  g.restore();tidy()}
 /* ---- the plug the simulation puts in ------------------------------------------------- */
-function fit2(vh,groundY){VH=groundY;TOP=vh*(vh<480?.3:.285);Z=Math.max((groundY-TOP)/531,.5);return TOP}
+function fit2(vh,groundY){VH=groundY;TOP=vh*(vh<480?.3:.285);Z=Math.max((groundY-TOP)/531,.5);TOP+=vh*.07;return TOP-(OUTH-12)*Z}
 /* ======================================================================
    THE AGES — 1958 is built in; every other age is a file of its own
    (js/iso/<age>.js) that hands over a kit: palette, plots, people, traffic
@@ -1094,7 +1154,7 @@ const API={TAU,PI,FONT,hx,mx,hash,LS,C,Ct,LX,LY,E,iso,poly,p3,line3,onL,onR,onT,
  poolArt,ripples,yule,
  jets,
  st:{get N(){return N},get OUT(){return OUT},get T(){return T},get SK(){return SK},get HAIR(){return HAIR},get MUSIC(){return MUSIC},get CHILL(){return CHILL},get HOUR(){return HOUR},get REEL(){return REEL},get ROCK(){return ROCK},get TICKER(){return TICKER},get SEASON(){return SEASON},get W(){return W},get S(){return S},get still(){return still}}};                                      // what an age may draw with; filled in by the build
-function wear(name){const k=KITS[name];KIT=k;({INK,T0,T1,T2,T3,MINT,CREAM,SAND,BRASS,ORNG,PINK,CYAN,RUST}={...PAL0,...k.pal});SK=k.sk;HAIR=k.hair;GL=k.gl;TPL=k.TPL;TALL=k.TALL;MID=k.MID;FO=k.FO;FLEET=k.fleet;CAR=k.cars;GR=k.gr;UMB=k.umb;SHOW=k.show;DECKED=k.decked;STN=k.light;HEAR=k.hear||null;memo.clear()}
+function wear(name){const k=KITS[name];KIT=k;({INK,T0,T1,T2,T3,MINT,CREAM,SAND,BRASS,ORNG,PINK,CYAN,RUST}={...PAL0,...k.pal});SK=k.sk;HAIR=k.hair;GL=k.gl;TPL=k.TPL;TALL=k.TALL;MID=k.MID;FO=k.FO;FLEET=k.fleet;CAR=k.cars;GR=k.gr;UMB=k.umb;SHOW=k.show;DECKED=k.decked;STN=k.light;HEAR=k.hear||null;NT=GR.night||[.25,.36,.47,6,13,30];memo.clear()}
 /* an age reports for duty; whatever it leaves out it borrows from 1958 */
 function enrol(name,build){const was=Object.keys(KITS).find(n=>KITS[n]===KIT),own=TPL,base=KITS.atompunk;let hear=null;TPL={};try{const k=build(API,f=>{hear=f});for(const n of['home0','home1','home2','home3','home4','home5','park','lido','ball','orchard','garden','tower','drivein','R.saucer','R.rocket','R.atom','L.saucer','L.rocket','L.atom','L.wheel',...k.TALL,...k.MID])if(!TPL[n])throw new Error('iso '+name+': no plot '+n);
   KITS[name]={...base,decked:{},...k,TPL,hear,gr:{...GR0,...k.gr},prop:{...k.prop},boat:{...BOAT,...k.boat}};if(hear)hear(g)}finally{TPL=own;cur=null}void was}

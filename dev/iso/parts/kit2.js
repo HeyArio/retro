@@ -12,12 +12,13 @@ const LS={d:1,k:0,n:0,s:0,id:'8000'};
 function setLight(d,k,n,s){LS.d=d;LS.k=k;LS.n=n;LS.s=s;N=k*.8+n;LS.id=[d,k,n,s].map(v=>Math.round(v*8)).join('')}
 /* colour under the light: L = 1 top, .74 left wall, .42 right wall. At dusk the
    left walls catch the sun and the right walls fall into violet shade */
+let NT=[.25,.36,.47,6,13,30];                     // the dark: what is left of red, green, blue, and what is added
 const DV=[.5,.37,.62],DG=[1.05,.74,.55],DT=[.98,.74,.68];
 function C(h,L=1,a=1,sn=0){const k=h+'|'+Math.round(L*25)+'|'+LS.id+'|'+a+'|'+sn;let v=memo.get(k);if(v)return v;let raw=hx(h);if(sn&&LS.s)raw=mx(raw,[250,252,248],sn*LS.s);
  let c=mx(raw,[9,48,62],Math.max(0,1-L)*.62);if(L>=1)c=mx(c,[255,248,226],.1);const out=[0,0,0],put=(q,w)=>{for(let i=0;i<3;i++)out[i]+=q[i]*w};
  if(LS.d)put(c,LS.d);
  if(LS.k){const m=L<=.42?DV:L<=.74?mx(DV,DG,(L-.42)/.32):mx(DG,DT,(L-.74)/.26);put(raw.map((q,i)=>Math.min(255,q*m[i]+[12,5,16][i])),LS.k)}
- if(LS.n)put([c[0]*.25+6,c[1]*.36+13,c[2]*.47+30],LS.n);
+ if(LS.n)put([c[0]*NT[0]+NT[3],c[1]*NT[1]+NT[4],c[2]*NT[2]+NT[5]],LS.n);
  v=`rgba(${out.map(Math.round).join()},${a})`;if(memo.size>9000)memo.clear();memo.set(k,v);return v}
 const Ct=(h,s=.88)=>C(h,1,1,s);                   // a top that snow can lie on
 const LX=.42,LY=.74;                              // right wall, left wall

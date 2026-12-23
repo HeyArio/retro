@@ -8,9 +8,11 @@ let TALL=['hotel','slab','deco','round','flats','brick','news'],
       MID=['court','church','works','cinema','bank','store','rows','market','school','stars','fire','diner','motel','bowl','gas','orbit'];
 let W=null;                                       // the town that is standing
 
+/* the drawing should not end on a crossing: the edge is moved to the nearest line well clear of one */
+function edgeOf(top){let best=top,score=-1;for(let d=0;d<130;d+=3)for(const s of[1,-1]){const v=(top+s*d)*2;let near=999;for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const x=450+PX*i,y=380+PY*j;if(Math.abs((x-y)*KX-60)<1350)near=Math.min(near,Math.abs(x+y-v))}const q=Math.min(near,130)-d*.12;if(q>score+.01){score=q;best=v/2}}return best}
 function planTown(o){
  const rnd=mul((o.seed^0x150C17)>>>0),pick=a=>a[Math.floor(rnd()*a.length)],take=a=>a.splice(Math.floor(rnd()*a.length),1)[0];
- const w={cx:60+(rnd()-.5)*330,top:70+(rnd()-.5)*150,lots:[],insts:[],H:[],V:[],ints:new Map,sea:0,river:null,seed:o.seed,clears:new Map,convoy:[],cars:[],fleet:14};W=w;
+ const w={cx:60+(rnd()-.5)*330,top:edgeOf(70+(rnd()-.5)*150),lots:[],insts:[],H:[],V:[],ints:new Map,sea:0,river:null,seed:o.seed,clears:new Map,convoy:[],cars:[],fleet:14};W=w;
  const v0=w.v0=w.top*2,low=w.top+531,X=i=>450+PX*i,Y=j=>380+PY*j,ixOf=(x,y)=>(x-y)*KX-w.cx,iyOf=(x,y)=>(x+y)/2;
  // water first: a harbour takes one corner, a river takes one avenue
  if(o.harbor){const s=o.harbor.side,iy=w.top+390,d=(s>0?400:-400)+w.cx;w.sea=s;w.q=s>0?Math.round(((iy+d/1.732)-450)/PX):Math.round(((iy-d/1.732)-380)/PY)}
@@ -81,20 +83,20 @@ const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];           // E S W N: a right turn is on
 function trip(w,rnd,big,only,dir){
  const doors=[];for(const h of w.H)for(const d of[0,2])if(!(d==2&&h.T))doors.push([h,d]);for(const v of w.V)if(!v.wet)for(const d of[1,3])if(!(d==3&&v.T))doors.push([v,d]);
  let[r,d]=only?[only,dir]:doors[Math.floor(rnd()*doors.length)];if(!only&&r.ax=='H'&&W.clears.has(r.n))return null;const P=[],S=[];let len=0,home=null;
- const push=p=>{p.s0=len;len+=p.len;P.push(p)};let along=(d==0||d==1)?r.lo:r.hi;if(big&&!only&&r.T&&d<2)return null;home=r.rim&&(d==0||d==1);
+ const push=p=>{p.s0=len;len+=p.len;P.push(p)};let along=(d==0||d==1)?r.lo-(r.rim?EXT:0):r.hi;if(big&&!only&&r.T&&d<2)return null;home=r.rim&&(d==0||d==1);
  for(let hop=0;hop<14;hop++){const f=DIRS[d],sg=f[0]+f[1],lane=r.c+25*(r.ax=='H'?(d==0?1:-1):(d==1?-1:1));
   const at=s=>r.ax=='H'?[s,lane]:[lane,s];const list=[...w.ints.values()].filter(t=>(r.ax=='H'?t.j:t.i)===r.n&&((r.ax=='H'?t.x:t.y)-along)*sg>90).sort((a,b)=>((r.ax=='H'?a.x-b.x:a.y-b.y))*sg);
   let turn=null,from=len;for(const t of list){const c=r.ax=='H'?t.x:t.y;if(!t.wet)S.push({s:from+(c-along)*sg-84,t,dir:r.ax=='H'?'A':'B',ap:t.i+'.'+t.j+'.'+d});if(t.wet)continue;const n=road(w,r.ax=='H'?'V':'H',r.ax=='H'?t.i:t.j),nd=(d+1)%4,room=(nd<2?n.hi-(r.ax=='H'?t.y:t.x):(r.ax=='H'?t.y:t.x)-n.lo);const end=r.T&&sg>0&&t===list[list.length-1];
    if(end||!big&&!only&&room>300&&rnd()<.3){turn=[t,n,nd,c];break}}
-  if(!turn){const e=sg>0?r.hi:r.lo;push({x:at(along)[0],y:at(along)[1],d,len:Math.abs(e-along)});return{P,S,len,rimIn:home,rimOut:r.rim&&sg<0}}
-  const[t,n,nd,c]=turn,g2=DIRS[nd],Px=c-25*sg,s1=Px-40*sg;push({x:at(along)[0],y:at(along)[1],d,len:(s1-along)*sg});const a=d*PI/2,b0=at(s1);push({turn:1,cx:b0[0]-Math.sin(a)*40,cy:b0[1]+Math.cos(a)*40,a,d:nd,len:40*PI/2});
+  if(!turn){const e=sg>0?r.hi:r.lo-(r.rim?EXT:0);push({x:at(along)[0],y:at(along)[1],d,rd:r,len:Math.abs(e-along)});return{P,S,len,rimIn:home,rimOut:r.rim&&sg<0}}
+  const[t,n,nd,c]=turn,g2=DIRS[nd],Px=c-25*sg,s1=Px-40*sg;push({x:at(along)[0],y:at(along)[1],d,rd:r,len:(s1-along)*sg});const a=d*PI/2,b0=at(s1);push({turn:1,cx:b0[0]-Math.sin(a)*40,cy:b0[1]+Math.cos(a)*40,a,d:nd,len:40*PI/2});
   const o=r;r=n;d=nd;const e=(r.ax=='H'?b0[0]:b0[1])+40*(g2[0]+g2[1]);along=e}
  return{P,S,len}}
 function spot(r,s,hint){const P=r.P;let k=hint|0;while(k<P.length-1&&s>P[k].s0+P[k].len)k++;while(k>0&&s<P[k].s0)k--;const p=P[k],q=s-p.s0;if(p.turn){const b=p.a+q/40;return[p.cx+Math.sin(b)*40,p.cy-Math.cos(b)*40,b,k]}const f=DIRS[p.d];return[p.x+f[0]*q,p.y+f[1]*q,p.d*PI/2,k]}
 let cn=1;const crnd=()=>hash(cn++,57.3);
 function newCar(i){const[type,col,col2]=FLEET[i],c={id:i,type,col,col2,v:0,roll:0,max:58+hash(i,8)*16,x:0,y:0,a:0,hide:1,wait:i*.15,k:0};return c}
-const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
-function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
+const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];const q=c.r.P[c.k];c.e=0;if(!q.turn){c.rd=q.rd;if(q.rd.rim)c.e=Math.max(0,q.rd.lo-(q.rd.ax=='H'?c.x:c.y))}while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
+function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&!(o.e&&o.rd!==r.P[0].rd)&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
  if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.hide=0;place(c);return 1}
 /* is any of this car still in the junction? */
 const inBox=(o,t,m)=>{const co=Math.abs(Math.cos(o.a)),si=Math.abs(Math.sin(o.a)),D=CAR[o.type];return Math.abs(o.x-t.x)<m+D.L/2*co+D.W/2*si&&Math.abs(o.y-t.y)<m+D.L/2*si+D.W/2*co};
@@ -104,7 +106,7 @@ function drive(c,dt,all){const r=c.r,hl=CAR[c.type].L/2;let room=500;
   else if(to<46)for(const o of all){if(o===c)continue;if(to>=-2&&Math.abs(Math.sin(o.a-c.a))>.5&&inBox(o,q.t,46)){room=Math.min(room,to);break}if(o.v>14)continue;const p=spot(r,q.s+hl+120,c.k),p2=spot(r,q.s+hl+190,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<44||Math.hypot(o.x-p2[0],o.y-p2[1])<44||Math.hypot(o.x-(p[0]+p2[0])/2,o.y-(p[1]+p2[1])/2)<44){room=Math.min(room,Math.max(0,to));break}}
   break}
  if(c.hold!=null&&c.hold>c.s)room=Math.min(room,c.hold-c.s);
- for(const o of all){if(o===c)continue;const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)+Math.abs(dy)>340)continue;const da=o.a-c.a,cs=Math.abs(Math.cos(da)),sn=Math.abs(Math.sin(da)),oh=CAR[o.type].L/2*cs+17*sn,near=20+(o.ap===c.ap?CAR[o.type].L/2*sn:0);
+ for(const o of all){if(o===c)continue;const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)+Math.abs(dy)>340||(c.e||o.e)&&c.rd!==o.rd)continue;const da=o.a-c.a,cs=Math.abs(Math.cos(da)),sn=Math.abs(Math.sin(da)),oh=CAR[o.type].L/2*cs+17*sn,near=20+(o.ap===c.ap?CAR[o.type].L/2*sn:0);
   for(let d=8;d<226;d+=12){const p=spot(r,c.s+d,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<near){if(d>10||o.s>c.s)room=Math.min(room,Math.max(0,d-hl-oh-14));break}}}
  let bend=c.max;for(let i=c.k;i<r.P.length&&i<c.k+3;i++){const p=r.P[i];if(p.turn&&c.s>p.s0-46&&c.s<p.s0+p.len+12)bend=30}
  const want=Math.min(bend,Math.sqrt(2*52*room));c.brake=want<c.v-1.5||c.v<2?1:0;c.v+=Math.max(-150*dt,Math.min(34*dt,want-c.v));if(c.v<0)c.v=0;c.s+=c.v*dt;c.roll+=c.v*dt;if(c.s>=r.len-2){c.hide=1;c.wait=.4+crnd()*2;return}place(c)}

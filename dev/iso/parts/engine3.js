@@ -4,7 +4,23 @@
 let Z=.7,TOP=170,VW=1600,VH=600;                  // scale, horizon on the screen, view size
 const rect3=(x0,y0,x1,y1,c)=>p3([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],c);
 /* the look of the ground in 1958; an age may change any line of it */
-const GR0={grass:'#A9CDB0',tuft:'#7FB391',cell:'#D9CFAE',grid:'#CBBF98',walk:'#EADFC2',curb:'#C9BD98',lip:'#FBF3DE',road:'#5C8482',gut:'#4A7070',hole:'#6B9492',sea:'#3E9AA6',deep:'#2F8593',ice:'#CFE3E6',ice2:'#B9D3D8',stone:'#B8AC8A',lamp:'255,205,110',dash:1,zebra:1,pave:1,over:0,under:0};
+const GR0={grass:'#A9CDB0',tuft:'#7FB391',cell:'#D9CFAE',grid:'#CBBF98',walk:'#EADFC2',curb:'#C9BD98',lip:'#FBF3DE',road:'#5C8482',gut:'#4A7070',hole:'#6B9492',sea:'#3E9AA6',deep:'#2F8593',ice:'#CFE3E6',ice2:'#B9D3D8',stone:'#B8AC8A',lamp:'255,205,110',dash:1,zebra:1,pave:1,over:0,under:0,cross:0,mid:0,crane:0};
+const midC=()=>C(GR.mid?GR.mid[1]:BRASS,1);
+/* how each age marks the place to walk across: u runs with the walker, v across the crossing */
+const CROSS={
+ stones(P,q,c){for(let i=0;i<6;i++){const u=-46+i*15.6,s=(i%2)*3-1.5;q(u,-9+s,u+12,9+s,c[i%2])}},
+ setts(P,q,c){q(-48,-11,48,11,c[1]);for(let i=0;i<12;i++)for(let k=0;k<3;k++)q(-47+i*8,-10+k*7,-41+i*8,-4.6+k*7,c[0])},
+ lines(P,q,c){q(-48,-11,48,-8,c[0]);q(-48,8,48,11,c[0]);for(let i=0;i<5;i++){const u=-38+i*19;p3([[...P(u-6,0)],[...P(u,-5)],[...P(u+6,0)],[...P(u,5)]],C(c[1],1))}},
+ studs(P,q,c){for(let i=0;i<12;i++)for(const v of[-10,10]){const[a,b]=iso(...P(-45+i*8.2,v));Ci(a,b,2.7,C(c[1],1),1.7);Ci(a,b-.7,2,C(c[0],1),1.2)}},
+ chevron(P,q,c){for(let i=0;i<7;i++){const u=-46+i*13;p3([P(u,-11),P(u+6,-11),P(u+12,0),P(u+6,11),P(u,11),P(u+6,0)],C(c[i%2],1))}},
+ ladder(P,q,c){q(-48,-12,48,-9,c[0]);q(-48,9,48,12,c[0]);for(let i=0;i<7;i++)q(-45+i*14,-9,-40+i*14,9,c[1])},
+ neon(P,q,c){for(let i=0;i<9;i++)p3([P(-46+i*10.6,-11),P(-42+i*10.6,-11),P(-42+i*10.6,11),P(-46+i*10.6,11)],E(c[i%2],c[i%2]))},
+ discs(P,q,c){for(let i=0;i<6;i++){const[a,b]=iso(...P(-40+i*16,0));Ci(a,b,9.4,C(c[i%2],1),5.4);Ci(a,b,5.2,C(GR.road,1),3)}},
+ leaves(P,q,c){for(let i=0;i<7;i++){const u=-41+i*13.6,s=i%2?1:-1;p3([P(u-6,-9*s),P(u+3,-8*s),P(u+6,0),P(u+5,9*s),P(u-3,7*s),P(u-6,0)],C(c[i%2],1))}},
+ caps(P,q,c){for(let i=0;i<6;i++){const[a,b]=iso(...P(-40+i*16,i%2?4:-4)),r=i%3?8:10;Ci(a,b,r,C(c[0],1),r*.577);Ci(a-2,b-1,2,C(c[1],1),1.2);Ci(a+3,b+1,1.6,C(c[1],1),1)}},
+ hexes(P,q,c){for(let i=0;i<6;i++){const u=-40+i*16,h=(r,k)=>p3([0,1,2,3,4,5].map(n=>P(u+Math.cos(n*PI/3)*r,Math.sin(n*PI/3)*r*1.1)),k);h(8.6,E(c[0],c[0]));h(5,C(GR.road,1));h(2.4,E(c[1],c[1]))}},
+ lozenge(P,q,c){for(let i=0;i<5;i++){const u=-38+i*19;p3([P(u-9,0),P(u,-11),P(u+9,0),P(u,11)],C(c[0],1));p3([P(u-5,0),P(u,-6),P(u+5,0),P(u,6)],C(c[1],1))}}};
+function crossAt(x,y,H){const c=GR.cross,P=H?(u,v)=>[x+v,y+u]:(u,v)=>[x+u,y+v],q=(a,b,d,e,k)=>p3([P(a,b),P(d,b),P(d,e),P(a,e)],C(k,1));CROSS[c[0]](P,q,c.slice(1))}
 let GR=GR0;
 const quay=w=>w.sea>0?450+PX*w.q+76:380+PY*w.q+76;
 const crossings=(w,r)=>[...w.ints.values()].filter(t=>(r.ax=='H'?t.j:t.i)===r.n);
@@ -19,10 +35,10 @@ function ground(){const w=W,far=4200,v0=w.v0,Q=w.sea?quay(w):0;g.fillStyle=Ct(GR
  for(const y of Hs)rect3(-far,y-53,ex+1,y+51,lip);for(const x of Vs)if(x!==rv)rect3(x-53,-far,x+51,ey+1,lip);
  for(const y of Hs)rect3(-far,y-50,ex,y+50,rd);for(const x of Vs)if(x!==rv)rect3(x-50,-far,x+50,ey,rd);
  for(const y of Hs){let a=-far;for(const x of Vs.concat(far)){if(x===rv)continue;rect3(a,y-50,Math.min(x-50,ex),y-46,dk);a=x+50}}for(const x of Vs){if(x===rv)continue;let a=-far;for(const y of Hs.concat(far)){rect3(x-50,a,x-46,Math.min(y-50,ey),dk);a=y+50}}
- const off=(d,a)=>a.every(q=>q===rv||Math.abs(d-q)>92),B=C(BRASS,1),K=C(CREAM,1),d0=Math.floor((v0-2600)/34)*34;
+ const off=(d,a)=>a.every(q=>q===rv||Math.abs(d-q)>92),B=midC(),K=C(CREAM,1),d0=Math.floor((v0-2600)/34)*34;
  if(GR.over)GR.over({w,Hs:Hs,Vs:Vs.filter(x=>x!==rv),rv,ex,ey,d0,off,far});
  if(GR.dash)for(const y of Hs)for(let d=d0;d<Math.min(ex-70,d0+5600);d+=34)if(off(d+9,Vs))rect3(d,y-1.2,d+18,y+1.2,B);if(GR.dash)for(const x of Vs)if(x!==rv)for(let d=d0;d<Math.min(ey-70,d0+5600);d+=34)if(off(d+9,Hs))rect3(x-1.2,d,x+1.2,d+18,B);
- for(const y of Hs)for(const x of Vs){if(x===rv)continue;const e=w.sea>0&&x+50>=ex,s=w.sea<0&&y+50>=ey;if(GR.zebra)for(let i=0;i<8;i++){const q=-45+i*12;rect3(x-76,y+q,x-54,y+q+6.5,K);if(!e)rect3(x+54,y+q,x+76,y+q+6.5,K);rect3(x+q,y-76,x+q+6.5,y-54,K);if(!s)rect3(x+q,y+54,x+q+6.5,y+76,K)}
+ for(const y of Hs)for(const x of Vs){if(x===rv)continue;const e=w.sea>0&&x+50>=ex,s=w.sea<0&&y+50>=ey;if(GR.cross){crossAt(x-65,y,1);if(!e)crossAt(x+65,y,1);crossAt(x,y-65,0);if(!s)crossAt(x,y+65,0)}else if(GR.zebra)for(let i=0;i<8;i++){const q=-45+i*12;rect3(x-76,y+q,x-54,y+q+6.5,K);if(!e)rect3(x+54,y+q,x+76,y+q+6.5,K);rect3(x+q,y-76,x+q+6.5,y-54,K);if(!s)rect3(x+q,y+54,x+q+6.5,y+76,K)}
   if(GR.dash){rect3(x-84,y+2,x-80.5,y+48,K);if(!e)rect3(x+80.5,y-48,x+84,y-2,K);rect3(x-48,y-84,x-2,y-80.5,K);if(!s)rect3(x+2,y+80.5,x+48,y+84,K)}if(GR.hole)for(const[a,b]of[[-150,12],[24,160],[150,-14]]){if(e&&a>90||s&&b>90)continue;const[c,d]=iso(x+a,y+b);Ci(c,d,8,dk,4.6);Ci(c,d,6,C(GR.hole,1),3.4)}}
  const water=C(S.iced?GR.ice:GR.sea,1),deep=C(S.iced?GR.ice2:GR.deep,1),wall=(p,q,c)=>p3([[...p,0],[...q,0],[...q,-15],[...p,-15]],C(GR.stone,c));
  if(rv!=null){rect3(rv-50,-far,rv+50,far,water);p3([[rv-50,-far,0],[rv-50,far,0],[rv-50,far,-15],[rv-50,-far,-15]],C(GR.stone,LX+.1));rect3(rv-50,-far,rv-22,far,deep);p3([[rv-50,-far,0],[rv-50,far,0],[rv-37,far,0],[rv-37,-far,0]],C(GR.stone,LX+.12));for(const x of[rv-53,rv+50])rect3(x,-far,x+3,far,K);
@@ -55,26 +71,26 @@ function boatNode(b){const n=b.nd||(b.nd={mv:1,z0:-14,wx:30,live:t=>{const y=Mat
    MOVERS — cars, walkers, the monorail
    ====================================================================== */
 const nodeOf=(o,x,y,rx,ry,h,wx,live)=>{const n=o.nd||(o.nd={mv:1,z0:0,live});n.x0=x-rx;n.x1=x+rx;n.y0=y-ry;n.y1=y+ry;n.h=h;n.wx=wx;n.sb=bounds(n);return n};
-const edgeFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-84)/34));
+const edgeFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-20)/34));
 function carNode(c){const D=CAR[c.type],co=Math.abs(Math.cos(c.a)),si=Math.abs(Math.sin(c.a));return nodeOf(c,c.x,c.y,D.L/2*co+D.W/2*si,D.L/2*si+D.W/2*co,c.type=='float'?86:58,10,c.fn||(c.fn=t=>carArt(c,t)))}
-function carArt(c,t){const f0=edgeFade(c.x,c.y);if(f0<=0)return;g.globalAlpha=f0;const q=c.a/(PI/2),sq=Math.abs(q-Math.round(q))<.001,D=CAR[c.type],show=c.type=='banner'||c.type=='band'||c.type=='float';if(!sq){KIT.car(c,t);g.globalAlpha=1;return}
+function carArt(c,t){const f0=c.e?wayEnd(c.e):1;if(f0<=0)return;g.globalAlpha=f0;const q=c.a/(PI/2),sq=Math.abs(q-Math.round(q))<.001,D=CAR[c.type],show=c.type=='banner'||c.type=='band'||c.type=='float';if(!sq){KIT.car(c,t);g.globalAlpha=1;return}
  const e=(D.L+D.W)/2,b=show?[-e*KX-20,-e*KY-90,e*KX*2+40,e+110]:[-e*KX-14,-e*KY-64,e*KX*2+28,e+80],[x,y]=iso(c.x,c.y);let n,f,o={};
  if(show){n=12;f=Math.floor(t*12)%12;o={v:c.v}}else{const r=((Math.floor((c.roll/6.7)/(TAU/3)*4)%4)+4)%4,bl=(c.type=='police'||c.type=='fire')&&Math.sin(t*9)>0?1:0;n=c.type=='police'||c.type=='fire'?16:8;f=r+(c.brake?4:0)+bl*8;o={r,bl}}
  pose(c,c.type+(((Math.round(q)%4)+4)%4),n,f,b,x,y,()=>{const k={x:c.x,y:c.y,roll:c.roll,v:c.v};c.x=c.y=0;c.v=show?o.v:0;c.roll=show?0:o.r/4*TAU/3*6.7;KIT.car(c,show?f/12*TAU/6.4*2:o.bl?.1:.5);Object.assign(c,k)});g.globalAlpha=1}
-function beams(c){if(KIT.nobeam)return;if(N<.3||edgeFade(c.x,c.y)<1)return;const D=CAR[c.type];if(c.type=='banner'||c.type=='band')return;const f=[Math.cos(c.a),Math.sin(c.a)],s=[-f[1],f[0]];for(const k of[1,.62]){const L=125*k,w=34*k+8,p=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([p(D.L/2,-13),p(D.L/2+L,-w),p(D.L/2+L+10,0),p(D.L/2+L,w),p(D.L/2,13)],`rgba(255,236,170,${(.1*N).toFixed(3)})`)}const a=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([a(-D.L/2,-15),a(-D.L/2,15),a(-D.L/2-20,18),a(-D.L/2-20,-18)],`rgba(255,80,50,${((c.brake?.34:.15)*N).toFixed(3)})`)}
+function beams(c){if(KIT.nobeam)return;if(N<.3||c.e)return;const D=CAR[c.type];if(c.type=='banner'||c.type=='band')return;const f=[Math.cos(c.a),Math.sin(c.a)],s=[-f[1],f[0]];for(const k of[1,.62]){const L=125*k,w=34*k+8,p=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([p(D.L/2,-13),p(D.L/2+L,-w),p(D.L/2+L+10,0),p(D.L/2+L,w),p(D.L/2,13)],`rgba(255,236,170,${(.1*N).toFixed(3)})`)}const a=(u,v)=>[c.x+f[0]*u+s[0]*v,c.y+f[1]*u+s[1]*v];p3([a(-D.L/2,-15),a(-D.L/2,15),a(-D.L/2-20,18),a(-D.L/2-20,-18)],`rgba(255,80,50,${((c.brake?.34:.15)*N).toFixed(3)})`)}
 let UMB=[ORNG,T2,PINK,BRASS,CREAM,'#3E6F8E'];
 function walkArt(q,t,m,front,s,c){g.save();Ci(1.5,.4,7,SHADE(),3.2);if(q.dog){g.save();g.translate(m*20,front?10:-10);Ci(0,0,8,SHADE(),2.6);KIT.dog(q.go?t:0,m,front);g.restore();ln([[m*6,-15],[m*23,(front?10:-10)-9]],C(INK,1),.8)}g.translate(0,-Math.abs(c)*.9);if(q.bot)KIT.robot(t,m,front,s);else person({...q.o,m,front,s,q:c,umb:q.um?UMB[q.id%6]:0,carry:q.um?'':q.o.carry,hat:q.um?'':q.o.hat},t);g.restore()}
 function walker(q,t){const f0=edgeFade(q.x,q.y)*q.vis;if(f0<=.01)return;const px=q.dy?q.off:0,py=q.dx?q.off:0,[a,b]=iso(q.x+px,q.y+py),m=q.dx>0||q.dy<0?1:-1,front=q.dx>0||q.dy>0||(!q.dx&&!q.dy)?1:0,f=q.go?((Math.floor(q.p/TAU*16)%16)+16)%16:16,big=q.dog||q.um||q.bot||q.o.carry=='balloon';if(f0<1)g.globalAlpha=f0;
  pose(q,m+'/'+front+'/'+(q.um?1:0),17,f,big?[-52,-90,104,108]:[-30,-62,60,72],a,b,()=>walkArt(q,f/16*2,m,front,f==16?0:Math.sin((f+.5)/16*TAU),f==16?0:Math.cos((f+.5)/16*TAU)));g.globalAlpha=1}
 
 /* the monorail: a beam down the middle of one street, a train that keeps the old timetable */
-const RP=PX/8,railFade=(x,y)=>Math.max(0,Math.min(1,(x+y-W.v0-90)/420));
-function railNodes(w){const r=w.rail,o=[];if(!r)return o;const span=RP;for(let k=Math.floor((r.lo-450)/span)-1;450+k*span<r.hi;k++){const x=450+k*span+span/2;if(x+r.c<w.v0+90)continue;const al=railFade(x,r.c);const n={x0:x-span/2,x1:x+span/2,y0:r.c-6,y1:r.c+6,z0:RZ-10,h:RZ+2,wx:6,bx:x};n.live=()=>{const[a,b]=iso(x,r.c);blit(sprite('beam',[-50,-130,100,80],()=>KIT.beam(span)),a,b,0,al)};n.sb=bounds(n);n.sb[3]-=RZ-30;o.push(n);if(((k%4)+4)%4!=2)continue;
+const RP=PX/8;
+function railNodes(w){const r=w.rail,o=[];if(!r)return o;const span=RP;for(let k=Math.floor((r.lo-450)/span)-1;450+k*span<r.hi;k++){const x=450+k*span+span/2;if(r.rim&&x<=r.lo)continue;const al=1;const n={x0:x-span/2,x1:x+span/2,y0:r.c-6,y1:r.c+6,z0:RZ-10,h:RZ+2,wx:6,bx:x};n.live=()=>{const[a,b]=iso(x,r.c);blit(sprite('beam',[-50,-130,100,80],()=>KIT.beam(span)),a,b,0,al)};n.sb=bounds(n);n.sb[3]-=RZ-30;o.push(n);if(((k%4)+4)%4!=2)continue;
    const px=x,road=[450+Math.round((px-450)/PX)*PX].some(v=>Math.abs(v-px)<70);if(!road){const p={x0:px-5,x1:px+5,y0:r.c-5,y1:r.c+5,z0:0,h:RZ,wx:10};p.live=()=>{const[a,b]=iso(px,r.c);blit(sprite('pylon',[-30,-110,60,125],()=>KIT.pylon()),a,b,0,al)};p.sb=bounds(p);o.push(p)}}
  const sx=w.stop=stopX(w),y=r.c;const st={x0:sx-74,x1:sx+74,y0:y+13,y1:y+58,z0:RZ-12,h:RZ+58,wx:20};st.live=()=>{const[a,b]=iso(sx,y);blit(sprite('halt',[-140,-200,290,260],()=>KIT.halt()),a,b)};st.sb=bounds(st);o.push(st);
  for(let i=0;i<3;i++){const px=sx-30+i*26,py=y+32+i*5;const p={mv0:1,x0:px-2,x1:px+2,y0:py-2,y1:py+2,z0:RZ-4,h:RZ+44,wx:14};const q={o:FO[[0,9,4][i]],id:i};p.live=t=>{if(S.waiting<=i)return;const[a,b]=iso(px,py,RZ-5);pose(q,'w',1,0,[-30,-62,60,72],a,b,()=>person({...q.o,m:-1,front:0},0))};p.sb=bounds(p);p.on=1;o.push(p)}
  return o}
-const railAt=(w,x)=>{const r=w.rail,a=Math.max(r.lo,w.v0-r.c)-160,b=Math.min(r.hi,r.c+(w.cx+1250)/KX)+160;return a+(x+S.train)/(1600+2*S.train)*(b-a)};
+const railAt=(w,x)=>{const r=w.rail,a=r.lo-(r.rim?EXT:160),b=Math.min(r.hi,r.c+(w.cx+1250)/KX)+160;return a+(x+S.train)/(1600+2*S.train)*(b-a)};
 const stopX=w=>{const x=railAt(w,S.station),c=450+Math.round((x-450)/PX)*PX;return Math.abs(x-c)<150?c+(x<c?-165:165):x};
 function trainNodes(list){const w=W,m=S.monorail;if(!w.rail||!m||!m.active)return;const y=w.rail.c;let x=railAt(w,m.x);const s=railAt(w,S.station);x+=(w.stop-s)*Math.max(0,1-Math.abs(x-s)/420);
- for(let i=0;i<3;i++){const cx=x-(i-1)*78,k=w.tr=w.tr||[{},{},{}],n=nodeOf(k[i],cx,y,38.5,13,RZ+40,16,0);n.z0=RZ;n.live=()=>{const al=railFade(cx,y);if(al<=0)return;const[a,b]=iso(cx,y),e=i==0?1:i==2?-1:0;blit(sprite('train'+e,[-60,-160,120,110],()=>KIT.train(e)),a,b,0,al)};n.sb=bounds(n);list.push(n)}}
+ for(let i=0;i<3;i++){const cx=x-(i-1)*78,k=w.tr=w.tr||[{},{},{}],n=nodeOf(k[i],cx,y,38.5,13,RZ+40,16,0);n.z0=RZ;const e=i==0?1:i==2?-1:0,art=(a,b,al)=>blit(sprite('train'+e,[-60,-160,120,110],()=>KIT.train(e)),a,b,0,al),d=w.rail.rim?w.rail.lo-cx:0;if(d>0){const f=wayEnd(d);if(f<=0)continue;const[a,b,s]=wayPt(1,y,d);g.save();g.translate(a,b);g.scale(s,s);art(0,0,f);g.restore();continue}n.live=()=>art(...iso(cx,y),1);n.sb=bounds(n);list.push(n)}}

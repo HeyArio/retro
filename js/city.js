@@ -3117,6 +3117,7 @@
   // flat poster rays turning slowly behind the sun, and two halo discs
   // that breathe. The deco and garden ages bring rays of their own.
   function drawSunburst(sun, dim, skyLum) {
+    if (STYLE !== 'atompunk') return;             // 1958 has the sunburst; the others have a sun of their own
     var clear = 1 - Math.min(1, 1.5 * Math.max(weatherLevel[1], weatherLevel[2], weatherLevel[3]) + eclipseCover());
     clear *= clamp01((GROUND_Y + 110 - sun.y) / 190);     // the rays go down with it
     if (clear <= 0.01) return;
@@ -3169,9 +3170,13 @@
       biteOut(cel.x + cel.r * 2.4 * (0.5 - p) * 2, cel.y - cel.r * 0.1, cel.r * 0.98);
     }
     ctx.fillStyle = cel.color;
-    ctx.beginPath();
-    ctx.arc(cel.x, cel.y, cel.r, 0, Math.PI * 2);
-    ctx.fill();
+    if (cel.kind === 'sun' && ERA_SUN[STYLE]) {
+      ERA_SUN[STYLE](cel, reducedMotion.matches ? 0 : effT);
+    } else {
+      ctx.beginPath();
+      ctx.arc(cel.x, cel.y, cel.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     if (cov > 0.75) {                             // corona at totality
       ctx.strokeStyle = 'rgba(242, 233, 210, ' + ((cov - 0.75) * 2.4).toFixed(3) + ')';
@@ -6417,7 +6422,7 @@
       drawGear(VIEW_W - 150, 150 * SKY_K, 82, 16, -t * 0.15, 'rgba(198,96,42,0.5)');
       drawGear(VIEW_W - 210, 96 * SKY_K, 40, 10, t * 0.28, 'rgba(224,169,78,0.46)');
     } else if (s === 'clockpunk') {
-      a = VIEW_W * 0.5;
+      a = VIEW_W * (isoOn() ? 0.27 : 0.5);         // from above, clear of the almanac's sun
       drawGear(a, 150 * SKY_K, 74, 14, t * 0.12, 'rgba(216,180,92,0.58)');
       drawGear(a - 78, 110 * SKY_K, 40, 10, -t * 0.3, 'rgba(216,180,92,0.46)');
       drawGear(a + 74, 122 * SKY_K, 48, 12, t * 0.22, 'rgba(216,180,92,0.5)');
@@ -8258,6 +8263,7 @@
 
   // a distant ringed planet low in the night sky
   function drawPlanet(alpha) {
+    if (!/^(atompunk|orbital|cyberpunk|nanopunk)$/.test(STYLE)) return;   // only the ages that expect to go there
     if (alpha <= 0.03) return;
     var px = VIEW_W * planet.fx, py = planet.fy * SKY_K, pr = planet.r;
     ctx.globalAlpha = alpha * 0.9;
@@ -8435,7 +8441,14 @@
     artdeco: { k: 1, tops: ['step', 'step', 'spire', 'step', 'step', 'onion', 'step', 'spire'] },
     dieselpunk: { k: 0.9, tops: ['stack', 'step', 'stack', 'gable', 'stack', 'step', 'stack', 'step'] },
     silkpunk: { k: 0.8, tops: ['eaves', 'eaves', 'spire', 'eaves', 'eaves', 'onion', 'eaves', 'eaves'] },
-    biopunk: { k: 0.75, tops: ['cap', 'cap', 'onion', 'cap', 'cap', 'cap', 'onion', 'cap'] }
+    biopunk: { k: 0.75, tops: ['cap', 'cap', 'onion', 'cap', 'cap', 'cap', 'onion', 'cap'] },
+    decopunk: { k: 0.95, tops: ['fin', 'stream', 'fin', 'dome', 'stream', 'fin', 'dome', 'stream'] },
+    cassette: { k: 0.8, tops: ['flat', 'mast', 'slope', 'flat', 'mast', 'slope', 'flat', 'flat'] },
+    cyberpunk: { k: 1.35, tops: ['mega', 'notch', 'mega', 'mast', 'notch', 'mega', 'notch', 'mast'] },
+    present: { k: 1.05, tops: ['shard', 'flat', 'slope', 'crane', 'shard', 'flat', 'crane', 'slope'] },
+    orbital: { k: 0.72, tops: ['dome', 'rocket', 'dish', 'dome', 'saucer', 'dome', 'rocket', 'dish'] },
+    solarpunk: { k: 0.78, tops: ['terrace', 'turbine', 'dome', 'terrace', 'turbine', 'terrace', 'dome', 'terrace'] },
+    nanopunk: { k: 0.95, tops: ['crystal', 'float', 'crystal', 'crystal', 'float', 'crystal', 'crystal', 'float'] }
   };
 
   function drawFarTop(top, x, w, y, k) {
@@ -8467,6 +8480,51 @@
         ctx.lineTo(c + ew - 5, ey + 3); ctx.lineTo(c - ew + 5, ey + 3); ctx.closePath();
       }
       ctx.fill();
+    } else if (top === 'fin') {                   // 1939: one tall fin on a rounded shoulder
+      ctx.ellipse(c, y + 1, w / 2, 12 * k, 0, Math.PI, 0); ctx.fill();
+      ctx.fillRect(c - 3, y - 46 * k, 6, 40 * k); ctx.fillRect(c - 7, y - 30 * k, 14, 3 * k); ctx.fillRect(c - 7, y - 23 * k, 14, 3 * k);
+    } else if (top === 'stream') {
+      for (var s1 = 0; s1 < 3; s1++) ctx.roundRect(x + s1 * w * 0.13, y - (9 + s1 * 10) * k, w * (1 - s1 * 0.26), 12 * k, 6 * k);
+      ctx.fill();
+    } else if (top === 'dome') {
+      ctx.ellipse(c, y + 1, w * 0.56, w * 0.56, 0, Math.PI, 0); ctx.fill();
+    } else if (top === 'flat') {
+      ctx.fillRect(x + w * 0.2, y - 6 * k, w * 0.3, 7 * k);
+    } else if (top === 'mast') {
+      ctx.fillRect(x + w * 0.3, y - 9 * k, w * 0.4, 10 * k);
+      ctx.fillRect(c - 1, y - 56 * k, 2, 48 * k); ctx.fillRect(c - 6, y - 40 * k, 12, 1.6); ctx.fillRect(c - 4, y - 47 * k, 8, 1.6);
+    } else if (top === 'slope') {
+      ctx.moveTo(x, y + 0.5); ctx.lineTo(x + w, y + 0.5); ctx.lineTo(x, y - 24 * k); ctx.fill();
+    } else if (top === 'mega') {                  // 1999: slabs on slabs, wired together
+      ctx.fillRect(x - 5, y + 14 * k, w + 10, 12 * k); ctx.fillRect(x + w * 0.1, y - 22 * k, w * 0.5, 23 * k);
+      ctx.fillRect(x + w * 0.68, y - 12 * k, w * 0.2, 13 * k); ctx.fillRect(x + w * 0.2, y - 44 * k, 1.6, 23 * k); ctx.fillRect(x + w * 0.44, y - 36 * k, 1.6, 15 * k);
+    } else if (top === 'notch') {
+      ctx.moveTo(x, y + 0.5); ctx.lineTo(x, y - 30 * k); ctx.lineTo(x + w * 0.34, y - 30 * k); ctx.lineTo(x + w * 0.5, y - 6 * k);
+      ctx.lineTo(x + w, y - 16 * k); ctx.lineTo(x + w, y + 0.5); ctx.fill();
+    } else if (top === 'shard') {
+      ctx.moveTo(x, y + 0.5); ctx.lineTo(c - 3, y - 62 * k); ctx.lineTo(c + 1, y - 56 * k); ctx.lineTo(c + 4, y - 66 * k); ctx.lineTo(x + w, y + 0.5); ctx.fill();
+    } else if (top === 'crane') {
+      ctx.fillRect(c - 1.2, y - 34 * k, 2.4, 35 * k); ctx.fillRect(c - 12, y - 32 * k, 42, 2); ctx.fillRect(c - 12, y - 31 * k, 6, 6 * k);
+      ctx.moveTo(c - 1, y - 42 * k); ctx.lineTo(c + 28, y - 31 * k); ctx.lineTo(c - 1, y - 40 * k); ctx.fill();
+    } else if (top === 'rocket') {                // 2050: something is always about to leave
+      ctx.moveTo(c - 6, y + 0.5); ctx.lineTo(c - 5, y - 34 * k); ctx.quadraticCurveTo(c - 4, y - 50 * k, c, y - 56 * k);
+      ctx.quadraticCurveTo(c + 4, y - 50 * k, c + 5, y - 34 * k); ctx.lineTo(c + 6, y + 0.5); ctx.fill();
+    } else if (top === 'dish') {
+      ctx.fillRect(c - 1.5, y - 14 * k, 3, 15 * k); ctx.arc(c, y - 22 * k, 13 * k, 0.5, 0.5 + Math.PI); ctx.fill();
+    } else if (top === 'saucer') {
+      ctx.fillRect(c - 3, y - 26 * k, 6, 27 * k); ctx.ellipse(c, y - 26 * k, w * 0.62, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (top === 'terrace') {               // 2077: every roof has its garden
+      ctx.fillRect(x + w * 0.24, y - 14 * k, w * 0.76, 15 * k); ctx.fillRect(x + w * 0.5, y - 28 * k, w * 0.5, 15 * k);
+      for (var g1 = 0; g1 < 6; g1++) { var gx = x + w * (0.06 + g1 * 0.17), gy = y - (g1 > 2 ? 28 : g1 ? 14 : 0) * k; ctx.moveTo(gx, gy); ctx.arc(gx, gy, 5.4, 0, Math.PI * 2); }
+      ctx.fill();
+    } else if (top === 'turbine') {
+      ctx.fillRect(c - 1.2, y - 40 * k, 2.4, 41 * k);
+      for (var b1 = 0; b1 < 3; b1++) { var ba = 0.5 + b1 * Math.PI * 2 / 3; ctx.moveTo(c - Math.sin(ba) * 2, y - 40 * k + Math.cos(ba) * 2); ctx.lineTo(c + Math.cos(ba) * 21 * k, y - 40 * k + Math.sin(ba) * 21 * k); ctx.lineTo(c + Math.sin(ba) * 2, y - 40 * k - Math.cos(ba) * 2); }
+      ctx.fill();
+    } else if (top === 'crystal') {
+      ctx.moveTo(x, y + 0.5); ctx.lineTo(x + w * 0.16, y - 26 * k); ctx.lineTo(x + w * 0.42, y - 60 * k); ctx.lineTo(x + w * 0.74, y - 18 * k); ctx.lineTo(x + w, y + 0.5); ctx.fill();
+    } else if (top === 'float') {                 // 2110: the top storeys no longer touch the rest
+      ctx.moveTo(c, y - 52 * k); ctx.lineTo(x + w * 0.96, y - 30 * k); ctx.lineTo(c, y - 8 * k); ctx.lineTo(x + w * 0.04, y - 30 * k); ctx.fill();
     } else {                                      // a cap, for the grown city
       ctx.ellipse(c, y + 5, w * 0.72, 24 * k, 0, Math.PI, 0); ctx.fill();
     }
@@ -8527,6 +8585,176 @@
     }
   }
 
+  // every age imagines its own clouds; each is a few flat pieces
+  function puffRow(x, y, w, h, n, base) {
+    for (var i = 0; i < n; i++) {
+      var u = (i + 0.5) / n, r = h * (0.9 + 1.5 * Math.sin(u * Math.PI)) * (i % 2 ? 0.86 : 1.08);
+      ctx.moveTo(x + w * u + r, base ? y : y - r * 0.5);
+      if (base) ctx.arc(x + w * u, y, r, 0, Math.PI, true); else ctx.arc(x + w * u, y - r * 0.5, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  var ERA_CLOUD = {
+    clockpunk: function (x, y, w, h, cl, t, shade) {      // cut in a woodblock, curl by curl
+      puffRow(x, y, w, h, 5, true);
+      ctx.strokeStyle = shade; ctx.lineWidth = 1.8; ctx.beginPath();
+      for (var i = 0; i < 4; i++) {
+        var a = x + w * (0.2 + i * 0.2), r = h * (0.62 + 0.4 * (i % 2)); ctx.moveTo(a + r, y - h * 0.5);
+        ctx.arc(a, y - h * 0.5, r, 0, -Math.PI * 1.3, true); ctx.moveTo(a - r * 0.12 + r * 0.42, y - h * 0.4); ctx.arc(a - r * 0.12, y - h * 0.4, r * 0.42, 0, Math.PI * 1.3);
+      }
+      for (i = 0; i < 3; i++) { ctx.moveTo(x + w * (0.1 + i * 0.12), y + 4 + i * 4); ctx.lineTo(x + w * (0.9 - i * 0.16), y + 4 + i * 4); }
+      ctx.stroke();
+    },
+    steampunk: function (x, y, w, h, cl, t, shade) {      // more smoke than cloud
+      puffRow(x, y, w, h, 6, false);
+      ctx.fillStyle = shade; ctx.beginPath(); puffRow(x + w * 0.16, y + h * 0.8, w * 0.6, h * 0.55, 5, false);
+    },
+    dieselpunk: function (x, y, w, h, cl, t, shade) {     // a long low front
+      ctx.moveTo(x - w * 0.2, y + h); ctx.lineTo(x + w * 0.1, y - h * 0.6); ctx.lineTo(x + w * 0.42, y - h * 0.9);
+      ctx.lineTo(x + w * 0.7, y - h * 1.7); ctx.lineTo(x + w * 1.2, y + h); ctx.fill();
+      ctx.fillStyle = shade; ctx.fillRect(x + w * 0.05, y + h, w * 1.02, h * 0.55);
+    },
+    artdeco: function (x, y, w, h, cl, t, shade) {        // fans on a shelf
+      for (var i = 0; i < 3; i++) {
+        var r = w * [0.2, 0.28, 0.17][i], a = x + w * [0.22, 0.52, 0.82][i];
+        for (var k = 0; k < 3; k++) {
+          ctx.fillStyle = k % 2 ? shade : ctx.fillStyle; ctx.beginPath(); ctx.arc(a, y, r * (1 - k * 0.3), Math.PI, 0); ctx.fill();
+          ctx.fillStyle = k % 2 ? ctx.fillStyle : shade;
+        }
+      }
+      ctx.fillStyle = shade; ctx.fillRect(x, y, w, 2.4); ctx.fillRect(x + w * 0.1, y + 5, w * 0.8, 1.8);
+    },
+    decopunk: function (x, y, w, h) {                     // everything is streamlined, the sky too
+      for (var i = 0; i < 4; i++) ctx.roundRect(x + w * [0.3, 0, 0.16, 0.44][i], y + (i - 1.5) * h * 0.72, w * [0.6, 1.1, 1.2, 0.7][i], h * 0.4, h * 0.2);
+      ctx.moveTo(x + w * 0.36 - h * 1.2, y - h * 0.4); ctx.arc(x + w * 0.36, y - h * 0.4, h * 1.2, Math.PI, 0); ctx.fill();
+    },
+    cassette: function (x, y, w, h) {                     // bars across a video sunset
+      for (var i = 0; i < 5; i++) ctx.rect(x + w * [0.34, 0.12, 0, 0.2, 0.42][i], y + (i - 2) * h * 0.62, w * [0.4, 0.86, 1.2, 0.84, 0.4][i], h * (0.36 - Math.abs(i - 2) * 0.09));
+      ctx.fill();
+    },
+    cyberpunk: function (x, y, w, h, cl, t, shade) {      // smog, badly tuned
+      for (var i = 0; i < 6; i++) ctx.rect(x + w * [0.1, 0.02, 0.3, 0, 0.24, 0.5][i], y + (i - 3) * h * 0.52, w * [0.5, 0.9, 0.9, 1.1, 0.6, 0.3][i], h * 0.5);
+      ctx.fill(); ctx.fillStyle = shade; ctx.fillRect(x + w * 0.2, y - h * 0.2, w * 0.24, 3); ctx.fillRect(x + w * 0.6, y + h * 0.4, w * 0.3, 3);
+    },
+    present: function (x, y, w, h, cl, t, shade) {        // plain fair-weather cumulus
+      puffRow(x, y, w * 0.9, h * 1.15, 4, true);
+      ctx.fillStyle = shade; ctx.fillRect(x + w * 0.02, y - 1, w * 0.84, 3);
+    },
+    orbital: function (x, y, w, h) {                      // thin air, high ice
+      for (var i = 0; i < 3; i++) {
+        var a = x + w * i * 0.2, b = y + (i - 1) * h * 0.8, l = w * (1.1 - i * 0.24);
+        ctx.moveTo(a, b); ctx.quadraticCurveTo(a + l * 0.4, b - h * 0.8, a + l, b - h * 0.5); ctx.quadraticCurveTo(a + l * 0.5, b, a, b);
+      }
+      ctx.fill();
+    },
+    solarpunk: function (x, y, w, h, cl, t, shade) {      // round as a tree crown
+      puffRow(x, y, w * 0.8, h * 1.1, 4, false);
+      ctx.fillStyle = shade; ctx.beginPath();
+      for (var i = 0; i < 5; i++) { var a = x + w * (0.12 + i * 0.14), b = y - h * (0.4 + (i % 2) * 0.7); ctx.moveTo(a, b); ctx.quadraticCurveTo(a + 7, b - 8, a + 14, b); ctx.quadraticCurveTo(a + 7, b + 5, a, b); }
+      ctx.fill();
+    },
+    biopunk: function (x, y, w, h, cl, t, shade) {        // a colony, dividing
+      for (var i = 0; i < 6; i++) { var r = h * [1.1, 1.7, 1.3, 1.9, 1, 0.6][i], a = x + w * [0.1, 0.28, 0.48, 0.68, 0.9, 1.04][i]; ctx.moveTo(a + r, y); ctx.arc(a, y + Math.sin(t * 0.3 + i * 2 + cl.ph) * 4, r, 0, Math.PI * 2); }
+      ctx.fill(); ctx.fillStyle = shade; ctx.beginPath();
+      for (i = 0; i < 4; i++) { a = x + w * [0.28, 0.48, 0.68, 0.9][i]; r = h * [0.6, 0.4, 0.7, 0.34][i]; ctx.moveTo(a + r, y); ctx.arc(a, y, r, 0, Math.PI * 2); }
+      ctx.fill();
+    },
+    nanopunk: function (x, y, w, h, cl, t, shade) {       // assembled, cell by cell
+      var r = h * 1.05;
+      for (var i = 0; i < 9; i++) {
+        if (i === 5) { ctx.fill(); ctx.fillStyle = shade; ctx.beginPath(); }
+        var a = x + w * 0.1 + (i < 5 ? i : i - 4.5) * r * 1.86, b = y + (i < 5 ? 0 : -r * 1.61);
+        for (var k = 0; k < 6; k++) { var q = Math.PI / 6 + k * Math.PI / 3; if (k) ctx.lineTo(a + Math.cos(q) * r, b + Math.sin(q) * r); else ctx.moveTo(a + Math.cos(q) * r, b + Math.sin(q) * r); }
+        ctx.closePath();
+      }
+      ctx.fill();
+    },
+    silkpunk: function (x, y, w, h, cl, t, shade) {       // auspicious clouds, with tails
+      puffRow(x, y, w * 0.62, h * 1.1, 3, false);
+      ctx.beginPath(); ctx.moveTo(x + w * 0.3, y + h * 0.5); ctx.quadraticCurveTo(x + w * 0.8, y + h * 1.1, x + w * 1.25, y - h * 0.3);
+      ctx.quadraticCurveTo(x + w * 0.8, y + h * 0.3, x + w * 0.4, y - h * 0.5); ctx.fill();
+      ctx.strokeStyle = shade; ctx.lineWidth = 2; ctx.beginPath();
+      for (var i = 0; i < 3; i++) {
+        var a = x + w * (0.1 + i * 0.21), r = h * (0.8 + (i % 2) * 0.45); ctx.moveTo(a + r, y - h * 0.5);
+        ctx.arc(a, y - h * 0.5, r, 0, Math.PI * 1.25); ctx.moveTo(a + r * 0.6, y - h * 0.6); ctx.arc(a + r * 0.1, y - h * 0.6, r * 0.5, 0, -Math.PI * 1.3, true);
+      }
+      ctx.stroke();
+    }
+  };
+
+  // and its own sun
+  function sunRing(c, r0, r1, n, wide, turn) {            // n flat rays round a disc
+    for (var i = 0; i < n; i++) {
+      var a = turn + i * Math.PI * 2 / n;
+      ctx.moveTo(c.x + Math.cos(a - wide) * r0, c.y + Math.sin(a - wide) * r0);
+      ctx.lineTo(c.x + Math.cos(a) * r1, c.y + Math.sin(a) * r1);
+      ctx.lineTo(c.x + Math.cos(a + wide) * r0, c.y + Math.sin(a + wide) * r0);
+    }
+  }
+  function sunDisc(c, r) { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill(); }
+  var ERA_SUN = {
+    clockpunk: function (c, t) {                          // the almanac's sun has a face
+      var r = c.r * 0.8, i; ctx.beginPath(); sunRing(c, r * 1.08, r * 1.7, 12, 0.13, t * 0.03); sunRing(c, r * 1.08, r * 1.42, 12, 0.09, t * 0.03 + Math.PI / 12); ctx.fill();
+      sunDisc(c, r); ctx.strokeStyle = ctx.fillStyle = 'rgba(140,82,40,0.75)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(c.x, c.y, r * 0.88, 0, Math.PI * 2); ctx.stroke();
+      for (i = -1; i < 2; i += 2) { ctx.beginPath(); ctx.arc(c.x + i * r * 0.34, c.y - r * 0.14, r * 0.15, Math.PI, 0); ctx.stroke(); sunDisc({ x: c.x + i * r * 0.34, y: c.y - r * 0.08 }, r * 0.05); }
+      ctx.beginPath(); ctx.moveTo(c.x, c.y - r * 0.1); ctx.lineTo(c.x - r * 0.08, c.y + r * 0.18); ctx.lineTo(c.x + r * 0.06, c.y + r * 0.18); ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x, c.y + r * 0.2, r * 0.32, 0.4, Math.PI - 0.4); ctx.stroke();
+    },
+    steampunk: function (c) {                             // seen through the smoke
+      sunDisc(c, c.r); ctx.fillStyle = rgbStr(air.mid);
+      for (var i = 0; i < 3; i++) ctx.fillRect(c.x - c.r * 1.1, c.y + c.r * (0.1 + i * 0.3), c.r * 2.2, c.r * (0.05 + i * 0.04));
+    },
+    artdeco: function (c) {
+      ctx.beginPath(); sunRing(c, c.r * 0.9, c.r * 2.1, 16, 0.075, 0); ctx.fill();
+      ctx.beginPath(); sunRing(c, c.r * 0.9, c.r * 1.5, 16, 0.075, Math.PI / 16); ctx.fill();
+      sunDisc(c, c.r * 0.92); ctx.fillStyle = CREAM_HI; sunDisc(c, c.r * 0.66); ctx.fillStyle = c.color; sunDisc(c, c.r * 0.52);
+    },
+    dieselpunk: function (c) { ctx.fillStyle = mixHex(c.color, '#DAD4BE', 0.45); sunDisc(c, c.r * 0.72); },
+    decopunk: function (c) {
+      sunDisc(c, c.r); ctx.beginPath();
+      for (var i = 0; i < 4; i++) ctx.roundRect(c.x, c.y - c.r * 0.6 + i * c.r * 0.36, c.r * [1.7, 2.3, 2, 1.5][i], c.r * 0.14, c.r * 0.07);
+      ctx.fill();
+    },
+    cassette: function (c) {                              // the sun as printed on the tape sleeve
+      var r = c.r * 1.12; ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.clip();
+      ctx.fillRect(c.x - r, c.y - r, r * 2, r * 1.02);
+      ctx.fillStyle = NEON_PINK;
+      for (var i = 0; i < 6; i++) ctx.fillRect(c.x - r, c.y + r * (0.08 + i * 0.16), r * 2, r * (0.125 - i * 0.017));
+      ctx.restore();
+    },
+    cyberpunk: function (c, t) {                          // a broadcast of a sun
+      for (var i = 0; i < 9; i++) {
+        var y0 = -1 + i * 2 / 9, off = (i === 3 || i === 6) ? 0.2 * Math.sin(t * 2 + i) : 0;
+        ctx.save(); ctx.beginPath(); ctx.rect(c.x - c.r * 2, c.y + y0 * c.r, c.r * 4, c.r * 2 / 9 - 1.6); ctx.clip();
+        ctx.fillStyle = i % 3 === 0 ? NEON_PINK : c.color; sunDisc({ x: c.x + off * c.r, y: c.y }, c.r); ctx.restore();
+      }
+    },
+    present: function (c) { ctx.fillStyle = mixHex(c.color, '#FFF6D8', 0.5); sunDisc(c, c.r * 0.78); },
+    orbital: function (c) {
+      ctx.fillStyle = CREAM_HI; sunDisc(c, c.r * 0.5); ctx.strokeStyle = c.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r * 0.72, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(c.x, c.y, c.r * 0.95, 0, Math.PI * 2); ctx.stroke();
+    },
+    solarpunk: function (c, t) {                          // a sunflower
+      ctx.beginPath();
+      for (var i = 0; i < 14; i++) { var a = t * 0.03 + i * Math.PI / 7; ctx.moveTo(c.x, c.y); ctx.ellipse(c.x + Math.cos(a) * c.r * 0.98, c.y + Math.sin(a) * c.r * 0.98, c.r * 0.46, c.r * 0.17, a, 0, Math.PI * 2); }
+      ctx.fill(); ctx.fillStyle = ORANGE; sunDisc(c, c.r * 0.72); ctx.fillStyle = c.color; sunDisc(c, c.r * 0.6);
+    },
+    biopunk: function (c, t) {                            // a cell, and its nucleus
+      ctx.save(); ctx.globalAlpha *= 0.45; sunDisc(c, c.r * 1.2); ctx.restore(); sunDisc(c, c.r * 0.98);
+      ctx.fillStyle = ORANGE; sunDisc({ x: c.x + c.r * 0.2 * Math.cos(t * 0.1), y: c.y + c.r * 0.14 }, c.r * 0.34);
+      ctx.fillStyle = CREAM_HI; sunDisc({ x: c.x - c.r * 0.42, y: c.y - c.r * 0.3 }, c.r * 0.12); sunDisc({ x: c.x - c.r * 0.1, y: c.y - c.r * 0.52 }, c.r * 0.08);
+    },
+    nanopunk: function (c, t) {
+      for (var k = 0; k < 3; k++) {
+        ctx.fillStyle = ['#B9A6FF', '#FFFFFF', '#FFE7A8'][k]; ctx.beginPath();
+        for (var i = 0; i < 6; i++) { var a = t * 0.04 * (k % 2 ? -1 : 1) + i * Math.PI / 3, r = c.r * [1.12, 0.92, 0.6][k]; if (i) ctx.lineTo(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r); else ctx.moveTo(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r); }
+        ctx.fill();
+      }
+    },
+    silkpunk: function (c) { ctx.fillStyle = '#E2503A'; sunDisc(c, c.r * 1.12); }
+  };
+
   // clouds of the period: a stack of paper lozenges, sliding on each other
   function drawPosterClouds(storm, disc) {
     var t = reducedMotion.matches ? 0 : effT;
@@ -8535,16 +8763,21 @@
       var cl = clouds[i], near = clamp01((cl.s - 0.4) / 1.6);
       var y = 44 + cl.fy * (GROUND_Y - 220) + Math.sin(t * 0.21 + cl.ph) * 3 * cl.s;
       var x = cl.x + parX * near * 0.5, w = cl.wide * 1.12, h = 13 * cl.s + 3;
+      if (isoOn() && ERA_CLOUD[STYLE]) { w *= 0.66; h *= 0.62; y -= 6; }   // half the sky, half the cloud
       if (disc) {                                 // drift under the sun, never over its face
         var over = clamp01(1.5 - Math.abs(x + w * 0.5 - disc.x) / (w * 0.5 + disc.r)) *
                    clamp01(2.4 - Math.abs(y - disc.y) / disc.r);
-        y += (disc.y + disc.r * 0.9 + h - y) * easeInOut(clamp01(over * 1.4));
+        y += (disc.y + disc.r * 0.9 + h * (ERA_CLOUD[STYLE] ? 3.2 : 1) - y) * easeInOut(clamp01(over * 1.4));
       }
       var pale = mixRgb(air.hor, CREAMHI_RGB, lum > 0.5 ? 0.75 : 0.3);
       var col = mixRgb(air.mid, pale, (lum > 0.5 ? 0.5 : 0.2) + near * (lum > 0.5 ? 0.45 : 0.26));
       col = mixRgb(col, storm, 0.8 * Math.max(weatherLevel[1], weatherLevel[2]));
       ctx.fillStyle = rgbStr(col);
       ctx.beginPath();
+      if (ERA_CLOUD[STYLE]) {
+        ERA_CLOUD[STYLE](x, y, w, h, cl, t, rgbStr(mixRgb(col, air.zen, 0.16)));
+        continue;
+      }
       for (var k = 0; k < 4; k++) {
         var kw = w * [0.72, 1, 0.8, 0.4][k];
         var kx = x + w * [0.2, 0, 0.26, 0.42][k] + Math.sin(t * 0.17 + k * 1.9 + cl.ph) * 9 * cl.s;
@@ -9028,7 +9261,7 @@
     if (iso) {
       GROUND_Y = window.MUNICITRON_ISO.horizon(VIEW_H, realGround);
       SKY_K = realSky * GROUND_Y / realGround;
-      CITY_K = realCity * 0.42;
+      CITY_K = realCity * 0.36;
     }
 
     mixAir();
@@ -9072,8 +9305,8 @@
     var station = ((skyP.x % 8) + 8) % 8;
     var sun = trackAt(SUN_TRACK, station);
     var moon = trackAt(MOON_TRACK, ((station - 5) % 8 + 8) % 8);
-    if (iso && sun) { sun.y *= GROUND_Y / realGround; sun.r *= 0.72; }
-    if (iso && moon) { moon.y *= GROUND_Y / realGround; moon.r *= 0.72; }
+    if (iso && sun) { sun.y *= GROUND_Y / realGround; sun.r *= 0.5; if (sun.y < GROUND_Y) sun.y = Math.max(sun.y, sun.r * 2.4); }
+    if (iso && moon) { moon.y *= GROUND_Y / realGround; moon.r *= 0.6; if (moon.y < GROUND_Y) moon.y = Math.max(moon.y, moon.r * 2); }
     if (sun) {
       sun.kind = 'sun';
       sun.r *= 1.6;                               // a poster sun, not a coin
@@ -9322,18 +9555,18 @@
   var THEMES = {
     atompunk:   { label: 'ATOMPUNK',   teals: ['#0F4F4B','#166A61','#0A3C39'], trim: '#082B29', brass: '#FFC94A', orange: '#FF6B3D', cream: '#FBF3DE', cyan: '#3FE0D8', pink: '#FF5A96', ground: '#E8DCC0', skies: ['#0F1230','#F4995F','#F0CBA0','#F6DEC0','#F2C592','#6E3F66','#3A2E6E','#141636'] },
     cyberpunk:  { label: 'CYBERPUNK',  teals: ['#241A3A','#38265C','#1A1230'], trim: '#0E0820', brass: '#F5E663', orange: '#FF4D6D', cream: '#E9E6FF', cyan: '#28E7F0', pink: '#FF2E88', ground: '#141026', skies: ['#080510','#2A1240','#3B1D57','#4A2A6B','#341E52','#5A1E5A','#1B1030','#0A0618'] },
-    present:    { label: 'PRESENT DAY', teals: ['#26313B','#33424F','#1B2530'], trim: '#0E141A', brass: '#E8B44C', orange: '#FF7A45', cream: '#F2F0E9', cyan: '#4FD8FF', pink: '#9A8CFF', ground: '#262E36', skies: ['#0A0E16','#F0A05E','#DCE4EA','#EBF1F5','#D8E2EA','#7A5A78','#2E3A5E','#101624'] },
-    cassette:   { label: 'CASSETTE',    teals: ['#4A4440','#5C554E','#37322D'], trim: '#191512', brass: '#E8B84B', orange: '#E85D2C', cream: '#EFE6D4', cyan: '#42E896', pink: '#FF4FA0', ground: '#2E2A26', skies: ['#151021','#D98A4E','#C9B896','#D8CBAA','#C2AE8C','#8A5A5E','#3A3450','#181322'] },
-    orbital:    { label: 'ORBITAL',     teals: ['#1E3A54','#2A4C6E','#152A40'], trim: '#0A1624', brass: '#FFB05A', orange: '#FF6A2A', cream: '#F0F2EE', cyan: '#5AC8FF', pink: '#FF7A5A', ground: '#122032', skies: ['#060A14','#F08A4E','#A8CBE4','#C2DCEE','#96BEDC','#6A4A72','#1E2A54','#0A0E1C'] },
-    steampunk:  { label: 'STEAMPUNK',  teals: ['#5A3A24','#6E4A2E','#3E2817'], trim: '#241408', brass: '#E0A94E', orange: '#C6602A', cream: '#EFE2C4', cyan: '#4FA38C', pink: '#B5713C', ground: '#8A6A44', skies: ['#1E160E','#C98A4E','#D8B27E','#E4CFA6','#D2A96E','#8A5A3C','#4A3524','#160E08'] },
-    artdeco:    { label: 'ART DECO',   teals: ['#252A32','#31383F','#191D24'], trim: '#0D1015', brass: '#EFC75E', orange: '#C8553D', cream: '#F3E9CE', cyan: '#5FBFAE', pink: '#C46A86', ground: '#15181E', skies: ['#0B0F16','#E5A45C','#EED2A0','#F6E5C2','#E6C084','#6E4258','#242A44','#0E1219'] },
-    dieselpunk: { label: 'DIESELPUNK', teals: ['#3E4632','#4E5A3E','#2A3022'], trim: '#161A10', brass: '#C9A24B', orange: '#D2601F', cream: '#DAD4BE', cyan: '#5E8A76', pink: '#A85E3C', ground: '#5E5A44', skies: ['#161812','#9A7A54','#B4A588','#C4BCA0','#A89878','#5E4E3E','#33362E','#101208'] },
-    clockpunk:  { label: 'CLOCKPUNK',  teals: ['#333A5E','#414A7A','#242A45'], trim: '#12162B', brass: '#D8B45C', orange: '#B5763C', cream: '#F0E6CC', cyan: '#7A9AD0', pink: '#B58AA0', ground: '#2A3050', skies: ['#0F1322','#C79A6E','#D8C29A','#EADDBE','#CBB088','#6E5A80','#2E3560','#0D1120'] },
-    decopunk:   { label: 'DECOPUNK',   teals: ['#2E6E8E','#3A85A8','#1F4C63'], trim: '#0F2836', brass: '#F2CE5E', orange: '#F07A3C', cream: '#F6ECD2', cyan: '#6FE0E8', pink: '#F06A9A', ground: '#173845', skies: ['#0D1826','#F0A25E','#DCE8EE','#EAF2F6','#D8E4EC','#7A5070','#2C3A66','#101A2C'] },
-    solarpunk:  { label: 'SOLARPUNK',  teals: ['#2E7D4F','#3E9A63','#206A3E'], trim: '#123E28', brass: '#F2C94C', orange: '#F09A3C', cream: '#F7F3E0', cyan: '#5AC8E0', pink: '#E88AB0', ground: '#3E7A52', skies: ['#16323E','#F5B36A','#CDE8E0','#DFF2E8','#BFE0D6','#E8946A','#3A6A7A','#12303A'] },
-    biopunk:    { label: 'BIOPUNK',    teals: ['#2A4A38','#38614A','#1E3428'], trim: '#0E2018', brass: '#B6E85A', orange: '#E06A4A', cream: '#E6EAD2', cyan: '#4FE0B0', pink: '#C86ACA', ground: '#243A2A', skies: ['#0E1812','#7A8A4E','#9EAE6E','#B0BE86','#8A9E5E','#4A3A5A','#22322A','#0C160F'] },
-    nanopunk:   { label: 'NANOPUNK',   teals: ['#9AA4B2','#B2BCC8','#7E8896'], trim: '#3E4652', brass: '#C8D2DC', orange: '#8A7AFF', cream: '#FBFCFE', cyan: '#66E6FF', pink: '#B49AFF', ground: '#AEB6C2', skies: ['#1A2030','#C4B2D4','#E6ECF4','#F2F6FA','#DEE6F0','#8A82B4','#3E4670','#161C2E'] },
-    silkpunk:   { label: 'SILKPUNK',   teals: ['#1E7A6A','#2A9684','#145A4E'], trim: '#0A342C', brass: '#E8C25A', orange: '#E24A32', cream: '#F4ECD6', cyan: '#4FD0C0', pink: '#E86A8A', ground: '#166054', skies: ['#101C20','#E0A46A','#EAD2A2','#F2E4C6','#DDBE8E','#9A4A4A','#2E4A4A','#0E181C'] }
+    present:    { label: 'PRESENT DAY', teals: ['#26313B','#33424F','#1B2530'], trim: '#0E141A', brass: '#E8B44C', orange: '#FF7A45', cream: '#F2F0E9', cyan: '#4FD8FF', pink: '#9A8CFF', ground: '#262E36', skies: ['#0A1020','#F5B27A','#A8D4F0','#8FC8F0','#A4CCE6','#806088','#2C3F70','#0E1628'] },
+    cassette:   { label: 'CASSETTE',    teals: ['#4A4440','#5C554E','#37322D'], trim: '#191512', brass: '#E8B84B', orange: '#E85D2C', cream: '#EFE6D4', cyan: '#42E896', pink: '#FF4FA0', ground: '#2E2A26', skies: ['#1A1036','#FF9A7A','#F8B49C','#F7A6A6','#F48A9A','#B0427E','#4A2A72','#190F34'] },
+    orbital:    { label: 'ORBITAL',     teals: ['#1E3A54','#2A4C6E','#152A40'], trim: '#0A1624', brass: '#FFB05A', orange: '#FF6A2A', cream: '#F0F2EE', cyan: '#5AC8FF', pink: '#FF7A5A', ground: '#122032', skies: ['#04060F','#F08A5A','#7AA6D0','#5E90C6','#6C96C0','#5A4A80','#18265A','#060A1A'] },
+    steampunk:  { label: 'STEAMPUNK',  teals: ['#5A3A24','#6E4A2E','#3E2817'], trim: '#241408', brass: '#E0A94E', orange: '#C6602A', cream: '#EFE2C4', cyan: '#4FA38C', pink: '#B5713C', ground: '#8A6A44', skies: ['#1E160E','#C9804A','#DDB074','#E6C08A','#D29F62','#8A4E3C','#4A3030','#160E08'] },
+    artdeco:    { label: 'ART DECO',   teals: ['#252A32','#31383F','#191D24'], trim: '#0D1015', brass: '#EFC75E', orange: '#C8553D', cream: '#F3E9CE', cyan: '#5FBFAE', pink: '#C46A86', ground: '#15181E', skies: ['#0A1030','#E58A7C','#F0C0AE','#F7D0BC','#EDB09A','#7A3F62','#232C5C','#0B1030'] },
+    dieselpunk: { label: 'DIESELPUNK', teals: ['#3E4632','#4E5A3E','#2A3022'], trim: '#161A10', brass: '#C9A24B', orange: '#D2601F', cream: '#DAD4BE', cyan: '#5E8A76', pink: '#A85E3C', ground: '#5E5A44', skies: ['#14181A','#A08468','#AEB6A2','#BCC4B0','#A2A890','#5C4E46','#30383A','#0E1214'] },
+    clockpunk:  { label: 'CLOCKPUNK',  teals: ['#333A5E','#414A7A','#242A45'], trim: '#12162B', brass: '#D8B45C', orange: '#B5763C', cream: '#F0E6CC', cyan: '#7A9AD0', pink: '#B58AA0', ground: '#2A3050', skies: ['#0F1633','#D8A888','#A9C4D6','#9CC0DC','#B5C7CE','#8A6A8E','#2E3A70','#0D1330'] },
+    decopunk:   { label: 'DECOPUNK',   teals: ['#2E6E8E','#3A85A8','#1F4C63'], trim: '#0F2836', brass: '#F2CE5E', orange: '#F07A3C', cream: '#F6ECD2', cyan: '#6FE0E8', pink: '#F06A9A', ground: '#173845', skies: ['#0B1E30','#F2A97E','#A6DCD8','#92D6D6','#B4DFD4','#8A5078','#1F4A70','#0E1E34'] },
+    solarpunk:  { label: 'SOLARPUNK',  teals: ['#2E7D4F','#3E9A63','#206A3E'], trim: '#123E28', brass: '#F2C94C', orange: '#F09A3C', cream: '#F7F3E0', cyan: '#5AC8E0', pink: '#E88AB0', ground: '#3E7A52', skies: ['#143240','#FFC27A','#D6EFC8','#E4F2B4','#D8ECB4','#EE9A6E','#3A6E78','#103038'] },
+    biopunk:    { label: 'BIOPUNK',    teals: ['#2A4A38','#38614A','#1E3428'], trim: '#0E2018', brass: '#B6E85A', orange: '#E06A4A', cream: '#E6EAD2', cyan: '#4FE0B0', pink: '#C86ACA', ground: '#243A2A', skies: ['#0C1C18','#A4A04E','#B4CC7A','#A8D08A','#9ABE6A','#6A4070','#1E3E36','#0A1814'] },
+    nanopunk:   { label: 'NANOPUNK',   teals: ['#8F98C6','#A8B0DC','#757EB0'], trim: '#3E4652', brass: '#C8D2DC', orange: '#8A7AFF', cream: '#FBFCFE', cyan: '#66E6FF', pink: '#B49AFF', ground: '#AEB6C2', skies: ['#141C38','#E4B4DC','#CFE0FA','#C9D0FC','#D4CCF4','#9A7CC8','#3A4486','#121A34'] },
+    silkpunk:   { label: 'SILKPUNK',   teals: ['#1E7A6A','#2A9684','#145A4E'], trim: '#0A342C', brass: '#E8C25A', orange: '#E24A32', cream: '#F4ECD6', cyan: '#4FD0C0', pink: '#E86A8A', ground: '#166054', skies: ['#10202A','#F0A078','#F6D8A8','#F5DE9C','#F2C09A','#B04A52','#2C4E56','#0E1C22'] }
   };
 
   /* ---------------- Nazarban through the ages --------------------------

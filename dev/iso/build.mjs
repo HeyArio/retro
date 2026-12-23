@@ -15,7 +15,7 @@ const head=`/* =================================================================
 (function () {
 'use strict';
 `;
-const parts=['kit2','wardrobe','workshop','town','furn2','plots','more','arts','engine1','engine2','engine3','engine4'].map(f=>r(here+'/parts/'+f+'.js','utf8').trimEnd()).join('\n\n');
+const parts=['kit2','wardrobe','workshop','town','furn2','plots','more','arts','engine1','engine2','engine3','outskirts','engine4'].map(f=>r(here+'/parts/'+f+'.js','utf8').trimEnd()).join('\n\n');
 /* what an age may use: every plain name the parts declare, minus the palette it brings itself */
 const out='TAU,PI,FONT,hx,mx,hash,LS,C,Ct,LX,LY,E,iso,poly,p3,line3,onL,onR,onT,R,Ci,ln,txt,glow,dark,neon,box,edge,parapet,rpts,band,lid,drum,glassCol,SHADE,shadow,spark,F,fill,person,rig,car,robot,dog,CLO,HATS,HOLD,LONG,gable,gableY,hip,spire,dome,round,archP,archW,pointP,pane,panes,bricks,board,cog,horse,walls,sites,parkGround,flatLot,notes,wardrobe,tpl,add,idle,sitter,put,plant,win,grid,awn,door,roofUnit,pole,flag,house,lamp,prop,tree0,lawn,fence,parkedCar,clockHands,puffs,rect3,GR0,hull,upon,BOAT,RZ,beamArt,pylonArt,haltArt,trainArt,signalArt,rim,skin,ledge,wheelArt,cartWheel,facesOf,motor,rider,march,homes,parked,bigWheel,booth,rowsOf,beds,poolArt,ripples,yule,jets'.split(',');
 const names=n=>n.join(',').replace(/(.{1,110}),/g,'$1,\n ');
