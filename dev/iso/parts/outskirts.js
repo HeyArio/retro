@@ -37,3 +37,5 @@ function wayCars(list){list.sort((a,b)=>b.e-a.e);for(const c of list){const r=c.
 const wayEnd=e=>Math.max(0,Math.min(1,(EXT-e)/70));
 function wayRail(){const w=W,r=w.rail;if(!r||!r.rim)return;const L=[];for(let k=Math.floor((r.lo-450)/RP)+1;;k--){const x=450+k*RP+RP/2,e=r.lo-x;if(e<=0)continue;if(e>EXT-10)break;L.push([k,e])}
  for(const[k,e]of L.reverse()){const[a,b,s]=wayPt(1,r.c,e);g.save();g.translate(a,b);g.scale(s,s);if(((k%4)+4)%4==2)KIT.pylon();KIT.beam(RP);g.restore()}}
+/* rain lies on the far streets too: one shape, so that it is no darker where two of them meet */
+function wayWet(){const w=W;g.save();g.beginPath();g.rect(w.cx-4000,w.top-OUTH-4,8000,OUTH+4);g.clip();g.beginPath();for(const r of waysOut(w)){if(r.wet)continue;const L=[],R1=[];for(let i=0;i<=26;i++){const e=-160+(EXT+160)*i/26,p=wayPt(r.H,r.c,e,-75),q=wayPt(r.H,r.c,e,75);L.push(p);R1.unshift(q)}const P=L.concat(R1);if(r.H)P.reverse();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}g.fillStyle='rgba(12,52,66,.3)';g.fill('nonzero');g.restore()}

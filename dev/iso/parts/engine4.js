@@ -48,7 +48,7 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  const v=[-tx/Z-60,w.top-260,(VW-tx)/Z+60,w.top+(VH-TOP)/Z+40],flags=(s.extraLamps?1:0)+(s.iced?2:0)+(s.outage&&s.outage.phase==1?4:0);
  if(w.flags!==flags||w.gres!==RES){const old=SPR.get('gnd'+w.flags);if(old){for(const k in old.c)old.c[k].width=0;SPR.delete('gnd'+w.flags)}w.flags=flags;w.gres=RES}
  const gb=[v[0]-40,w.top-210,v[2]-v[0]+80,(VH-TOP)/Z+270];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();outskirts();OUT=o}));BUDGET-=60;
- if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-210],wetRoads),0,0,0,s.weather[1]);
+ if(s.weather[1]>.02)blit(sprite('wet',gb,wetRoads),0,0,0,s.weather[1]);
  const farC=[];for(const c of w.cars.concat(w.convoy))if(!c.hide&&c.e)farC.push(c);wayCars(farC);if(w.rail&&w.rail.rim)blit(sprite('wayrail',[wayPt(1,w.rail.c,EXT)[0]-60,w.top-230,OUTL*KX+190,330],wayRail));
  for(const n of FLAT)if(inView(n,v)&&(n.I.grow===undefined||n.I.grow>.2))drawNode(n);
  const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide||c.e)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}

@@ -993,7 +993,7 @@ function ground(){const w=W,far=4200,v0=w.v0,Q=w.sea?quay(w):0;g.fillStyle=Ct(GR
   for(let i=0;i<40;i++){const d=v0-1400+i*66;if(w.sea>0){rect3(Q-9,d,Q-5,d+5,C(INK,1))}else rect3(d,Q-9,d+5,Q-5,C(INK,1))}}
  if(LS.k*.6+LS.n>.4&&!OUT){const pool=(x,y,r,c)=>{const[a,b]=iso(x,y);for(const k of[1,.66,.36])Ci(a,b,r*k,c,r*k*.577)};for(const l of w.lamps)if(!l.extra||S.extraLamps)pool(l.px,l.py,66,`rgba(${GR.lamp},${(.13*(LS.n+LS.k*.5)).toFixed(3)})`)}}
 /* rain lies on the streets: darker, with the light smeared down into them */
-function wetRoads(){const w=W,far=4200;const ex=w.sea>0?450+PX*w.q+50:far,ey=w.sea<0?380+PY*w.q+50:far;g.beginPath();const add4=(a,b,c,d)=>{[[a,b],[c,b],[c,d],[a,d]].forEach((q,i)=>{const s=iso(...q);i?g.lineTo(...s):g.moveTo(...s)});g.closePath()};for(let j=-6;j<=6;j++)if(!(w.sea<0&&j>w.q))add4(-far,380+PY*j-75,ex,380+PY*j+75);for(let i=-7;i<=7;i++)if(!(w.sea>0&&i>w.q)&&i!==w.river)add4(450+PX*i-75,-far,450+PX*i+75,ey);g.fillStyle='rgba(12,52,66,.3)';g.fill('nonzero');
+function wetRoads(){const w=W,far=4200;const ex=w.sea>0?450+PX*w.q+50:far,ey=w.sea<0?380+PY*w.q+50:far;wayWet();g.save();g.beginPath();g.rect(w.cx-4000,w.top,8000,4000);g.clip();g.beginPath();const add4=(a,b,c,d)=>{[[a,b],[c,b],[c,d],[a,d]].forEach((q,i)=>{const s=iso(...q);i?g.lineTo(...s):g.moveTo(...s)});g.closePath()};for(let j=-6;j<=6;j++)if(!(w.sea<0&&j>w.q))add4(-far,380+PY*j-75,ex,380+PY*j+75);for(let i=-7;i<=7;i++)if(!(w.sea>0&&i>w.q)&&i!==w.river)add4(450+PX*i-75,-far,450+PX*i+75,ey);g.fillStyle='rgba(12,52,66,.3)';g.fill('nonzero');g.restore();
  for(const l of w.lamps){if(l.extra&&!S.extraLamps)continue;const[a,b]=iso(l.px,l.py);g.globalAlpha=.3+.3*N;R(a-15,b+6,4,30,E('#EAF2EA','#ffd98a'),2);R(a+11,b+6,4,30,E('#EAF2EA','#ffd98a'),2)}g.globalAlpha=.4;for(let i=0;i<260;i++){const a=w.cx-1200+hash(i,3)*2400,b=w.top+20+hash(i,9)*560;Ci(a,b,8+hash(i,4)*14,C('#BFDDE0',.95,.35),2+hash(i,5)*3)}g.globalAlpha=1}
 /* the far edge: a line of trees, roofs and a water tower against the sky */
 function rim(){const w=W,y=w.top+5;for(let i=0;i<230;i++){const x=w.cx-1700+i*15+hash(i,2)*9,h=13+hash(i,4)*17,k=['#5E9E8C','#6FAE96','#528F80','#7DB79C'][i%4];if(hash(i,6)<.1){const c=['#F2E2BC','#E9C9A8','#C9705A'][i%3];R(x-11,y-21,22,21,C(c,.9));fill(`M${x-14} ${y-20}L${x} ${y-32}L${x+14} ${y-20}Z`,C(RUST,.8,1,.7));R(x-5,y-15,4,6,E('#5F9694','#ffd98a'));R(x+3,y-15,4,6,E('#5F9694','#ffd98a'));continue}g.fillStyle=C(k,.92,1,.5);g.beginPath();g.ellipse(x,y-h*.5,9+hash(i,5)*7,h*.72,0,0,TAU);g.fill()}
@@ -1080,6 +1080,8 @@ function wayCars(list){list.sort((a,b)=>b.e-a.e);for(const c of list){const r=c.
 const wayEnd=e=>Math.max(0,Math.min(1,(EXT-e)/70));
 function wayRail(){const w=W,r=w.rail;if(!r||!r.rim)return;const L=[];for(let k=Math.floor((r.lo-450)/RP)+1;;k--){const x=450+k*RP+RP/2,e=r.lo-x;if(e<=0)continue;if(e>EXT-10)break;L.push([k,e])}
  for(const[k,e]of L.reverse()){const[a,b,s]=wayPt(1,r.c,e);g.save();g.translate(a,b);g.scale(s,s);if(((k%4)+4)%4==2)KIT.pylon();KIT.beam(RP);g.restore()}}
+/* rain lies on the far streets too: one shape, so that it is no darker where two of them meet */
+function wayWet(){const w=W;g.save();g.beginPath();g.rect(w.cx-4000,w.top-OUTH-4,8000,OUTH+4);g.clip();g.beginPath();for(const r of waysOut(w)){if(r.wet)continue;const L=[],R1=[];for(let i=0;i<=26;i++){const e=-160+(EXT+160)*i/26,p=wayPt(r.H,r.c,e,-75),q=wayPt(r.H,r.c,e,75);L.push(p);R1.unshift(q)}const P=L.concat(R1);if(r.H)P.reverse();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}g.fillStyle='rgba(12,52,66,.3)';g.fill('nonzero');g.restore()}
 
 /* ======================================================================
    THE STAGE — who stands in front of whom, and one frame of the town
@@ -1131,7 +1133,7 @@ function drawTown(main,s,dt){S=s;S.train=s.trainLen;still=s.still;TICK++;BUDGET=
  const v=[-tx/Z-60,w.top-260,(VW-tx)/Z+60,w.top+(VH-TOP)/Z+40],flags=(s.extraLamps?1:0)+(s.iced?2:0)+(s.outage&&s.outage.phase==1?4:0);
  if(w.flags!==flags||w.gres!==RES){const old=SPR.get('gnd'+w.flags);if(old){for(const k in old.c)old.c[k].width=0;SPR.delete('gnd'+w.flags)}w.flags=flags;w.gres=RES}
  const gb=[v[0]-40,w.top-210,v[2]-v[0]+80,(VH-TOP)/Z+270];BUDGET+=60;blit(sprite('gnd'+flags,gb,()=>{const o=OUT;if(flags&4)OUT=1;g.save();g.beginPath();g.rect(gb[0],w.top,gb[2],gb[3]);g.clip();ground();g.restore();outskirts();OUT=o}));BUDGET-=60;
- if(s.weather[1]>.02)blit(sprite('wet',[gb[0],w.top,gb[2],gb[3]-210],wetRoads),0,0,0,s.weather[1]);
+ if(s.weather[1]>.02)blit(sprite('wet',gb,wetRoads),0,0,0,s.weather[1]);
  const farC=[];for(const c of w.cars.concat(w.convoy))if(!c.hide&&c.e)farC.push(c);wayCars(farC);if(w.rail&&w.rail.rim)blit(sprite('wayrail',[wayPt(1,w.rail.c,EXT)[0]-60,w.top-230,OUTL*KX+190,330],wayRail));
  for(const n of FLAT)if(inView(n,v)&&(n.I.grow===undefined||n.I.grow>.2))drawNode(n);
  const mv=[];for(const c of w.cars.concat(w.convoy)){if(c.hide||c.e)continue;const n=carNode(c);if(inView(n,v)){beams(c);mv.push(n)}}
