@@ -6619,7 +6619,7 @@
       styleVignette('rgba(28,16,6,0.5)');
     } else if (s === 'dieselpunk') {
       drawMotes(12, 7, true, 'rgba(40,38,30,0.4)', 3.5, false);
-      styleVignette(isoOn() ? 'rgba(8,8,5,0.36)' : 'rgba(8,8,5,0.62)');
+      styleVignette(isoOn() ? 'rgba(8,8,5,0.16)' : 'rgba(8,8,5,0.62)');
     } else if (s === 'clockpunk') {
       styleVignette('rgba(20,20,32,0.4)');
     } else if (s === 'artdeco' || s === 'decopunk') {
@@ -9560,7 +9560,7 @@
     orbital:    { label: 'ORBITAL',     teals: ['#1E3A54','#2A4C6E','#152A40'], trim: '#0A1624', brass: '#FFB05A', orange: '#FF6A2A', cream: '#F0F2EE', cyan: '#5AC8FF', pink: '#FF7A5A', ground: '#122032', skies: ['#04060F','#F08A5A','#7AA6D0','#5E90C6','#6C96C0','#5A4A80','#18265A','#060A1A'] },
     steampunk:  { label: 'STEAMPUNK',  teals: ['#5A3A24','#6E4A2E','#3E2817'], trim: '#241408', brass: '#E0A94E', orange: '#C6602A', cream: '#EFE2C4', cyan: '#4FA38C', pink: '#B5713C', ground: '#8A6A44', skies: ['#1E160E','#C9804A','#DDB074','#E6C08A','#D29F62','#8A4E3C','#4A3030','#160E08'] },
     artdeco:    { label: 'ART DECO',   teals: ['#252A32','#31383F','#191D24'], trim: '#0D1015', brass: '#EFC75E', orange: '#C8553D', cream: '#F3E9CE', cyan: '#5FBFAE', pink: '#C46A86', ground: '#15181E', skies: ['#0A1030','#E58A7C','#F0C0AE','#F7D0BC','#EDB09A','#7A3F62','#232C5C','#0B1030'] },
-    dieselpunk: { label: 'DIESELPUNK', teals: ['#3E4632','#4E5A3E','#2A3022'], trim: '#161A10', brass: '#C9A24B', orange: '#D2601F', cream: '#DAD4BE', cyan: '#5E8A76', pink: '#A85E3C', ground: '#5E5A44', skies: ['#14181A','#A08468','#AEB6A2','#BCC4B0','#A2A890','#5C4E46','#30383A','#0E1214'] },
+    dieselpunk: { label: 'DIESELPUNK', teals: ['#3E4632','#4E5A3E','#2A3022'], trim: '#161A10', brass: '#C9A24B', orange: '#D2601F', cream: '#DAD4BE', cyan: '#5E8A76', pink: '#A85E3C', ground: '#5E5A44', skies: ['#14181A','#B08E6C','#BEC6AC','#D0D6BC','#BCBE9E','#5C4E46','#30383A','#0E1214'] },
     clockpunk:  { label: 'CLOCKPUNK',  teals: ['#333A5E','#414A7A','#242A45'], trim: '#12162B', brass: '#D8B45C', orange: '#B5763C', cream: '#F0E6CC', cyan: '#7A9AD0', pink: '#B58AA0', ground: '#2A3050', skies: ['#0F1633','#D8A888','#A9C4D6','#9CC0DC','#B5C7CE','#8A6A8E','#2E3A70','#0D1330'] },
     decopunk:   { label: 'DECOPUNK',   teals: ['#2E6E8E','#3A85A8','#1F4C63'], trim: '#0F2836', brass: '#F2CE5E', orange: '#F07A3C', cream: '#F6ECD2', cyan: '#6FE0E8', pink: '#F06A9A', ground: '#173845', skies: ['#0B1E30','#F2A97E','#A6DCD8','#92D6D6','#B4DFD4','#8A5078','#1F4A70','#0E1E34'] },
     solarpunk:  { label: 'SOLARPUNK',  teals: ['#2E7D4F','#3E9A63','#206A3E'], trim: '#123E28', brass: '#F2C94C', orange: '#F09A3C', cream: '#F7F3E0', cyan: '#5AC8E0', pink: '#E88AB0', ground: '#3E7A52', skies: ['#143240','#FFC27A','#D6EFC8','#E4F2B4','#D8ECB4','#EE9A6E','#3A6E78','#103038'] },

@@ -27,16 +27,27 @@ const rider=(q,u,v,z,o,t)=>{const p=q.pt(u,v,z);g.save();g.translate(p[0],p[1]);
 /* the parade: banner bearers, a band in ranks, a float. o.folk(k,i): who marches, k the instrument */
 function march(c,t,o){const q=rig(c,t),{pt,fd,m,S,l,w,prism,side,tS}=q;
  if(c.type=='float'){prism([[-l,6],[-l,19],[l-6,19],[l,12],[l,6]],-w,w,o.base||CREAM);side(w,()=>{for(let i=0;i<14;i++){g.fillStyle=C(i%2?o.a||ORNG:o.b||CREAM,S+.1);g.beginPath();g.arc(-l+4+i*8,-17,4,0,PI);g.fill()}R(-l,-19,l*2,2.6,C(BRASS,1));tS(o.word||'MUNICITRON',0,-10,o.ws||6.6,C(o.wc||T0,1),{sp:1})});const p=pt(0,0,19);g.save();g.translate(p[0],p[1]);o.float(t,q);g.restore();for(const[u,k]of[[-38,1],[38,0]]){const e=pt(u,0,19);g.save();g.translate(e[0],e[1]);person({...o.queen(k),front:1,m:1,arm:2.5+Math.sin(t*5+u)*.35,size:.9},t);g.restore()}return}
- const P=[];if(c.type=='banner')P.push([0,-17,0],[0,17,0]);else for(let i=0;i<3;i++)for(let j=-1;j<2;j++)P.push([24-i*24,j*15,1+(i+j+1)%4]);P.sort((a,b)=>pt(a[0],a[1],0)[1]-pt(b[0],b[1],0)[1]);
+ const P=[];if(c.type=='banner')P.push([0,-17,0],[0,17,0]);else for(let i=0;i<3;i++)for(const j of o.pairs?[-1,1]:[-1,0,1])P.push([24-i*24,j*(o.pairs?12:15),1+(i+j+1)%4]);P.sort((a,b)=>pt(a[0],a[1],0)[1]-pt(b[0],b[1],0)[1]);
  P.forEach(([u,v,k],i)=>{const p=pt(u,v,0),s0=c.v>1?Math.sin(t*6.4+(k?0:1)):0;g.save();g.translate(p[0],p[1]);Ci(1.5,.4,7,SHADE(),3.2);person({...o.folk(k,i),carry:'',m,front:fd>0?1:0,s:s0,q:Math.cos(t*6.4),arm:k?1.5:null},t);if(k)o.play(k,m,t);g.restore()});
  if(c.type=='banner'){const a=pt(0,-17,0),b=pt(0,17,0),w0=Math.sin(t*3)*2;poly([[a[0],a[1]-47],[b[0],b[1]-47],[b[0]+w0,b[1]-26],[a[0]+w0,a[1]-26]],C(o.cloth||CREAM,1));poly([[a[0],a[1]-47],[b[0],b[1]-47],[b[0],b[1]-44],[a[0],a[1]-44]],C(o.hem||ORNG,1));g.save();const dx=b[0]-a[0],dy=b[1]-a[1],fl=dx<0?-1:1;g.transform(dx*fl/34,dy*fl/34,0,1,(a[0]+b[0])/2,(a[1]+b[1])/2);txt(o.say?o.say[0]:'FOUNDERS’',0,-38,6.6,C(o.ink||T0,1));txt(o.say?o.say[1]:'DAY',0,-31,6,C(o.ink2||RUST,1));g.restore();ln([a,[a[0],a[1]-50]],C(BRASS,1),1.6);ln([b,[b[0],b[1]-50]],C(BRASS,1),1.6)}}
+/* the same house on another plan: turned to look down the other street, or drawn smaller */
+const turned=f=>{const a=LX;g.save();g.scale(-1,1);LX=LY;LY=a;try{f()}finally{LY=LX;LX=a;g.restore()}};
+const small=(k,x,y,X,Y,f)=>{const a=iso(x,y),b=iso(X,Y);g.save();g.translate(a[0],a[1]);g.scale(k,k);g.translate(-b[0],-b[1]);f();g.restore()};
+/* where the house of lot v stands: 0 along the street, 1 turned, 2 a small one with an outbuilding */
+const PLAN=[0,1,2,0,1,2],HOMEX=[42,44,30,20,44,30],HOMEY=[44,14,40,50,14,46],HOMETREES=[[[12,60,0],[166,128,1],[14,118,4]],[[20,22,1],[166,130,4],[10,130,2],[20,78,0]],[[14,40,2],[16,96,0],[168,126,4]],[[156,40,0],[162,100,1],[10,132,4]],[[14,36,4],[22,92,3],[168,122,0]],[[164,72,2],[12,132,0],[164,116,3]]];
+function homeAt(v,H,draw,live,d=62){const p=PLAN[v],x=HOMEX[v],y=HOMEY[v];
+ if(p==1)add('house'+v,[x,y,x+62,y+110],H,()=>turned(()=>draw(y,x,v)),live?t=>turned(()=>live(y,x,v,t)):0);
+ else if(p==2){const Y=y+62-50;add('house'+v,[x,Y,x+88,y+62],H*.84,()=>small(.8,x,Y,x,y,()=>draw(x,y,v)),live?t=>small(.8,x,Y,x,y,()=>live(x,y,v,t)):0);add('shed'+v,[122,16,172,44],H*.5,()=>small(.45,122,16,x,y,()=>draw(x,y,(v+4)%6)))}
+ else add('house'+v,[x,y,x+110,y+62],H,()=>draw(x,y,v),live?t=>live(x,y,v,t):0)}
+function homePaths(v,path,drive,d=62){const x=HOMEX[v],y=HOMEY[v];if(PLAN[v]==1){lawn(x+d,y+36,x+84,y+48,path);lawn(x+74,y+48,x+84,148,path);if(drive)lawn(132,14,150,148,drive)}else{const k=PLAN[v]==2?.8:1;lawn(x+36*k,y+d,x+48*k,148,path);if(drive)lawn(x+88,y+56,x+106,148,drive)}}
+const homeCar=v=>PLAN[v]==1?[140,66]:[HOMEX[v]+97,HOMEY[v]+86];
 /* six quiet lots; the age brings the house, the hedge and the neighbours */
-function homes(o){for(let v=0;v<6;v++){const hx=[42,16,48,20,44,24][v],hy=[44,36,40,50,34,46][v],L=o.lawn||['#98C4A3'];tpl('home'+v,0,150,176,30,{quiet:1});
- add('lawn'+v,[2,2,174,148],1,()=>{lawn(2,2,174,148,L[v%L.length]);lawn(hx+36,hy+(o.d||62),hx+48,148,o.path||'#E3D7B6');if(o.drive!==0)lawn(hx+88,hy+56,hx+106,148,o.drive||'#D2C7A4');if(o.yard)o.yard(hx,hy,v);if(LS.s<.5)for(let i=0;i<(o.blooms==null?16:o.blooms);i++){const x=6+hash(i,v+5)*160,y=8+hash(i,v+6)*134;if(x>hx-8&&x<hx+116&&y>hy-14)continue;const[a,b]=iso(x,y);Ci(a,b,1.4,C((o.petals||[CREAM,ORNG,PINK,BRASS])[i%4],1))}},0,{flat:1});
+function homes(o){for(let v=0;v<6;v++){const hx=HOMEX[v],hy=HOMEY[v],trn=PLAN[v]==1,L=o.lawn||['#98C4A3'];tpl('home'+v,0,150,176,30,{quiet:1});
+ add('lawn'+v,[2,2,174,148],1,()=>{lawn(2,2,174,148,L[v%L.length]);homePaths(v,o.path||'#E3D7B6',o.drive===0?0:o.drive||'#D2C7A4',o.d);if(o.yard)trn?turned(()=>o.yard(hy,hx,v)):o.yard(hx,hy,v);if(LS.s<.5)for(let i=0;i<(o.blooms==null?16:o.blooms);i++){const x=6+hash(i,v+5)*160,y=8+hash(i,v+6)*134;if(x>hx-8&&x<hx+(trn?70:116)&&y>hy-14)continue;const[a,b]=iso(x,y);Ci(a,b,1.4,C((o.petals||[CREAM,ORNG,PINK,BRASS])[i%4],1))}},0,{flat:1});
  if(o.fence)add('hfence'+v,[2,146,hx+32,148],o.fh||14,()=>o.fence(4,147,hx+30,147,v));
- add('house'+v,[hx,hy,hx+110,hy+62],o.h||76,()=>o.house(hx,hy,v),o.live?t=>o.live(hx,hy,v,t):0);
- for(const[x,y,k]of[[[12,60,0],[166,128,1],[14,118,4]],[[150,30,1],[166,60,4],[10,130,2],[150,122,0]],[[18,40,2],[20,96,0],[168,126,4]],[[156,40,0],[162,100,1],[10,132,4]],[[14,36,4],[22,92,3],[168,120,0]],[[156,28,2],[12,132,0],[160,116,3]]][v])plant(x,y,k);
- const p=o.park&&o.park[v];if(p)add('pc'+v,[hx+80,hy+66,hx+114,hy+110>146?146:hy+110],56,()=>st0.car({type:p[0],col:p[1],col2:p[2],x:hx+97,y:hy+86,a:-PI/2,v:0,roll:0,id:v+1},0));
+ homeAt(v,o.h||76,o.house,o.live);
+ for(const[x,y,k]of HOMETREES[v])plant(x,y,k);
+ const p=o.park&&o.park[v];if(p){const[cx,cy]=homeCar(v);add('pc'+v,[cx-17,cy-20-(trn?20:0),cx+17,Math.min(146,cy+(trn?44:24))],56,()=>st0.car({type:p[0],col:p[1],col2:p[2],x:cx,y:cy,a:-PI/2,v:0,roll:0,id:v+1},0))}
  for(const f of(o.folk&&o.folk[v])||[])idle(f[0],f[1],f[2],f[3])}}
 const st0={get car(){return KIT.car}};
 /* a parked vehicle of the age itself: x,y its middle; a a quarter turn count */

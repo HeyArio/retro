@@ -9,12 +9,12 @@ function tree0(v,se=0){const conifer=v%5==4,sets=[['#2F8F78','#4FA98A','#1F7563'
 const lawn=(x0,y0,x1,y1,c='#98C4A3')=>p3([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],Ct(c));
 const fence=(x0,y0,x1,y1,c=CREAM)=>{const n=Math.round(Math.hypot(x1-x0,y1-y0)/6);line3([[x0,y0,8],[x1,y1,8]],C(c,.9),1.1);line3([[x0,y0,4],[x1,y1,4]],C(c,.9),1.1);for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;line3([[x,y,0],[x,y,10.5]],C(c,.95),1.7)}};
 const parkedCar=(x,y,a,type,col,id)=>add('pc'+x+'.'+y,a?[x-17,y-44,x+17,y+44]:[x-44,y-17,x+44,y+17],50,()=>KIT.car({type,col,x,y,a:a?-PI/2:0,v:0,roll:0,id},0));
-for(let v=0;v<6;v++){const hx0=[42,16,48,20,44,24][v],hy=[44,36,40,50,34,46][v];tpl('home'+v,0,150,176,30,{quiet:1});
- add('lawn'+v,[2,2,174,148],1,()=>{lawn(2,2,174,148,['#98C4A3','#A3CBA8','#93C09D'][v%3]);lawn(hx0+36,hy+62,hx0+48,148,'#E3D7B6');lawn(hx0+88,hy+56,hx0+106,148,'#D2C7A4');for(let i=0;i<16;i++){const x=6+hash(i,v+5)*160,y=8+hash(i,v+6)*134;if(x>hx0-8&&x<hx0+116&&y>hy-14)continue;const[a,b]=iso(x,y);if(LS.s<.5)Ci(a,b,1.4,C([CREAM,ORNG,PINK,BRASS][i%4],1))}},0,{flat:1});
+for(let v=0;v<6;v++){const hx0=HOMEX[v],hy=HOMEY[v],trn=PLAN[v]==1;tpl('home'+v,0,150,176,30,{quiet:1});
+ add('lawn'+v,[2,2,174,148],1,()=>{lawn(2,2,174,148,['#98C4A3','#A3CBA8','#93C09D'][v%3]);homePaths(v,'#E3D7B6','#D2C7A4');for(let i=0;i<16;i++){const x=6+hash(i,v+5)*160,y=8+hash(i,v+6)*134;if(x>hx0-8&&x<hx0+(trn?70:116)&&y>hy-14)continue;const[a,b]=iso(x,y);if(LS.s<.5)Ci(a,b,1.4,C([CREAM,ORNG,PINK,BRASS][i%4],1))}},0,{flat:1});
  add('hfence'+v,[2,146,hx0+32,148],11,()=>fence(4,147,hx0+30,147,v%2?CREAM:'#D9A35A'));
- add('house'+v,[hx0,hy,hx0+110,hy+62],70,()=>house(hx0,hy,v));
- for(const[x,y,k]of[[[12,60,0],[166,128,1],[14,118,4]],[[150,30,1],[166,60,4],[10,130,2],[150,122,0]],[[18,40,2],[20,96,0],[168,126,4]],[[156,40,0],[162,100,1],[10,132,4]],[[14,36,4],[22,92,3],[168,120,0]],[[156,28,2],[12,132,0],[160,116,3]]][v])plant(x,y,k);
- if(v%2==0)parkedCar(hx0+97,hy+88,1,['sedan','wagon','conv'][v/2|0],['#7DBFAE','#F2E2BC',ORNG][v/2|0],v);
+ homeAt(v,70,house);
+ for(const[x,y,k]of HOMETREES[v])plant(x,y,k);
+ if(v%2==0)parkedCar(...homeCar(v),1,['sedan','wagon','conv'][v/2|0],['#7DBFAE','#F2E2BC',ORNG][v/2|0],v);
  if(v==0)idle(26,132,{k:'man',c:'#D9A35A',c2:'#3E6F8E',hat:'sun',m:1,front:1},t=>({arm:.9+Math.sin(t*2)*.2}));
  if(v==1){idle(110,128,{k:'boy',c:BRASS,c2:T1,size:.78,m:1,front:1},t=>({arm:2+Math.sin(t*5)*.4}));idle(134,134,{k:'girl',c:PINK,hair:2,size:.78,m:-1,front:1},t=>({arm:2+Math.cos(t*5)*.4}))}
  if(v==3)add('wash',[128,112,170,116],34,()=>{for(const x of[130,168])pole(x,114,0,28,CREAM,1.8);line3([[130,114,27],[168,114,27]],C(CREAM,1),.8)},t=>{for(let i=0;i<4;i++){const s=Math.sin(t*2+i)*1.6,x=134+i*9;p3([[x,114,27],[x+7,114,27],[x+7+s*.3,114+s,14],[x+s*.3,114+s,14]],C([CREAM,PINK,'#7DBFAE',BRASS][i],.95))}});

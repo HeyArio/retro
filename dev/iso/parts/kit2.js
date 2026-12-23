@@ -21,7 +21,7 @@ function C(h,L=1,a=1,sn=0){const k=h+'|'+Math.round(L*25)+'|'+LS.id+'|'+a+'|'+sn
  if(LS.n)put([c[0]*NT[0]+NT[3],c[1]*NT[1]+NT[4],c[2]*NT[2]+NT[5]],LS.n);
  v=`rgba(${out.map(Math.round).join()},${a})`;if(memo.size>9000)memo.clear();memo.set(k,v);return v}
 const Ct=(h,s=.88)=>C(h,1,1,s);                   // a top that snow can lie on
-const LX=.42,LY=.74;                              // right wall, left wall
+let LX=.42,LY=.74;                              // right wall, left wall
 const E=(day,night)=>{if(OUT)return C(day,.8);const c=mx(hx(day),hx(night),Math.max(0,Math.min(1,(N-.25)/.5)));return`rgb(${c.map(Math.round).join()})`}; // things that shine: on by dusk, never half-lit khaki
 const iso=(x,y,z=0)=>[(x-y)*KX,(x+y)*KY-z];
 const poly=(p,c)=>{g.fillStyle=c;g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill()};

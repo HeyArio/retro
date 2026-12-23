@@ -26,7 +26,7 @@ const vaultX=(x0,x1,y0,y1,z,r,c,wall,o={})=>{const n=14,P=i=>[y0+(y1-y0)*(1-Math
 /* ---- the tall ones ---- */
 tpl('liner39',0,150,150,162);
 add('liner39',[6,32,148,144],232,()=>{let z=tower(8,34,146,142,30,14,5,14,CREAM,{t:RUST});band(rpts(6,32,148,144,31,7),0,14,T0);rail(rpts(10,36,144,140,28,7),z,7);z=tower(16,40,126,130,28,z,3,14,CREAM,{t:RUST});rail(rpts(18,42,124,128,26,7),z,7);z=tower(26,48,104,116,26,z,2,14,CREAM);rail(rpts(28,50,102,114,24,7),z,7);void z;for(const x of[44,76])for(let i=0;i<9;i++)drum(x+i*.0,82,11,148+i*5,153+i*5,i<6?RUST:i<8?CREAM:INK,INK);onL(142,()=>{for(let i=0;i<4;i++)ports(40+i*20,54+i*20,7,1,4,i)});pole(112,84,146,210,CREAM,2)},
- t=>{flag(112,84,208,t,T1);onL(142.4,()=>neon('S.S. RESIDENCE',78,-83.6,6.4,T0,{sp:1.4}))});
+ t=>{flag(112,84,208,t,T1);onL(142.4,()=>{R(36,-89.4,84,11.4,C(T0,1),2);neon('S.S. RESIDENCE',78,-83.6,7,CREAM,{sp:1})})});
 idle(52,147,{...FO[6],m:1,front:1});idle(104,147,{...FO[1],m:-1,front:1});
 tpl('helix',0,150,150,190);
 add('helix',[10,24,140,146],252,()=>{const cx=75,cy=85,[a,b]=iso(cx,cy);drum(cx,cy,56,0,16,T1,'#C6D8D6');round(cx,cy,56.4,2,11,(x,y,w)=>R(x-w*5,y-11,w*10,11,E('#A5DCE4','#ffe6a8')));drum(cx,cy,33,16,176,CREAM);round(cx,cy,33.3,18,7,(x,y,w,i)=>{for(let j=0;j<14;j++)R(x-w*4.2,y-j*11.2-8,w*8.4,8,glassCol(i,j))});
@@ -36,7 +36,7 @@ add('helix',[10,24,140,146],252,()=>{const cx=75,cy=85,[a,b]=iso(cx,cy);drum(cx,
 idle(24,146,{...FO[2],m:1,front:0});idle(118,146,{...FO[0],m:-1,front:1});
 tpl('comet',0,150,146,176);
 add('comet',[8,34,142,144],256,()=>{band(rpts(8,34,140,140,18,7),0,18,T0);lid(rpts(8,34,140,140,18,7),18,'#C6D8D6');const z=tower(20,42,132,130,24,18,11,13.6,PEACH,{mull:16,cap:CREAM,top:'#EAD9BE'});box(34,56,z,70,92,z+14,CREAM);skin(8,34,140,140,(a,b,L,s)=>{for(let i=0;i<5;i++)R(a+22+i*18,-13,14,13,E('#A5DCE4','#ffe6a8'))});finL(142,56,84,0,236,T1,14);onL(142,()=>{for(let i=0;i<3;i++)R(59+i*3.4,-190,1.6,186,C(CREAM,LY+.14))})},
- t=>{onL(142.4,()=>{'COMET'.split('').forEach((c,i)=>{const on=st.N<.4||(t*1.6%8)>i*.6;if(on)neon(c,75,-198+i*22,17,CREAM,{day:CREAM});else txt(c,75,-198+i*22,17,'#4a7fa0')});neon('HOTEL',74,-84,7,BRASS,{sp:.6})});const[a,b]=iso(60,138,238);glow(BRASS,16);spark(a,b-6,13,E(BRASS,'#fff0a8'),8,2.2);dark()});
+ t=>{onL(142.4,()=>{'COMET'.split('').forEach((c,i)=>{const on=st.N<.4||(t*1.6%8)>i*.6;if(on)neon(c,75,-198+i*22,17,CREAM,{day:CREAM});else txt(c,75,-198+i*22,17,'#4a7fa0')});R(55,-90,38,12,C(T0,1),2);neon('HOTEL',74,-84,8,'#FFE3A0',{sp:.6})});const[a,b]=iso(60,138,238);glow(BRASS,16);spark(a,b-6,13,E(BRASS,'#fff0a8'),8,2.2);dark()});
 idle(36,146,{...FO[6],m:1,front:1});idle(108,146,{...FO[9],m:-1,front:1});
 tpl('hive',0,150,150,182);
 add('hive',[8,28,146,146],250,()=>{let z=0;const cx=76,cy=86;[[58,26],[51,26],[44,28],[36,30],[27,32],[18,28]].forEach(([r,h],k)=>{drum(cx,cy,r,z,z+h-9,k%2?T3:CREAM);round(cx,cy,r+.2,z,Math.round(r/5.4),(x,y,w,i)=>{const H=h-13;fill(`M${x-w*3} ${y-2}V${y-H+3}Q${x} ${y-H-3} ${x+w*3} ${y-H+3}V${y-2}Z`,glassCol(i,k))});drum(cx,cy,r+1.5,z+h-9,z+h-5,CHROME);drum(cx,cy,r-1,z+h-5,z+h,CREAM,CHROME);z+=h})},
