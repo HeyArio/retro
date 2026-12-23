@@ -1,4 +1,4 @@
-export default async({open,evalJs})=>{for(const seed of process.env.SEEDS.split(',')){await open('gate=1&nointro=1&seed='+seed,50);
+export default async({open,evalJs})=>{for(const seed of process.env.SEEDS.split(',')){await open('gate=1&nointro=1&seed='+seed+(process.env.ERA?'&style='+process.env.ERA:''),400);
 console.log(seed,await evalJs(`MUNICITRON_STEP(.05,2);const M=MUNICITRON_ISO.debug(),W=M.W;let hits=0,ped=0,worst=0,done=0,vis=0,n=0,cross=0;const st=new Map,ex=[],px=[],sc=q=>{const D=M.CAR[q.type];return D};
 const pts=c=>{const D=sc(c),o=[];for(let u=-D.L/2+4;u<=D.L/2-4;u+=12)for(const v of[-D.W/2+3,D.W/2-3])o.push([c.x+Math.cos(c.a)*u-Math.sin(c.a)*v,c.y+Math.sin(c.a)*u+Math.cos(c.a)*v]);return o};
 const inside=(p,c,m)=>{const D=sc(c),dx=p[0]-c.x,dy=p[1]-c.y,u=dx*Math.cos(c.a)+dy*Math.sin(c.a),v=-dx*Math.sin(c.a)+dy*Math.cos(c.a);return Math.abs(u)<D.L/2+m&&Math.abs(v)<D.W/2+m};
