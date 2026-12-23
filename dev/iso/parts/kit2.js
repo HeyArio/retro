@@ -110,7 +110,7 @@ function rig(c,t=0){const{x,y,a,type='sedan',col='#FF6B3D',brake=0}=c,D=CAR[type
  {const q=[pt(-l,-w,0),pt(l,-w,0),pt(l,w,0),pt(-l,w,0)].map(p=>[p[0]+5,p[1]+3]);poly(q,`rgba(5,28,38,${.34-.1*N})`)}
  const wheel=u=>{Ci(u,-6.3,8,C('#10262B',.7));Ci(u,-6,6.7,tyre);Ci(u,-6,4.9,C(CREAM,S+.12));Ci(u,-6,3.7,tyre);Ci(u,-6,2.9,chrome);const r=(c.roll||0)/6.7*(1);for(let i=0;i<3;i++){const q=r+i*TAU/3;ln([[u,-6],[u+Math.cos(q)*2.7,-6+Math.sin(q)*2.7]],C(col=='#FBF3DE'?ORNG:col,.8),1)}};
  const lamps=(z,v,r=2.7)=>{if(fd>0)for(const q of[-v,v]){Ci(q,-z,r+.9,chrome);if(N>.4)glow('#fff0b0',12);Ci(q,-z,r,E('#FFF6D8','#fffbe6'));dark()}else for(const q of[-v,v]){if(N>.4||brake)glow('#ff4a2a',brake?14:7);Ci(q,-z,r*.92,brake?'#ff5a3a':E('#C9362B','#ff4a34'));dark()}};
- const head=(u,z,i,r=3.3)=>{fill(`M${u-r*1.7} ${-z+r*3}Q${u-r*1.6} ${-z+r*1.1} ${u} ${-z+r}T${u+r*1.7} ${-z+r*3}Z`,C([T1,ORNG,CREAM,'#5B7FA8',PINK][i%5],S));Ci(u,-z,r,C(SK[[0,3,2,1][i%4]],S+.2),r*1.1);g.fillStyle=C(HAIR[(i*3+1)%6],S);g.beginPath();g.ellipse(u,-z-.7,r*1.06,r*1.05,0,Math.PI*.95,TAU*1.02);g.fill()};
+ const head=(u,z,i,r=3.3)=>{i=Math.abs(i)|0;fill(`M${u-r*1.7} ${-z+r*3}Q${u-r*1.6} ${-z+r*1.1} ${u} ${-z+r}T${u+r*1.7} ${-z+r*3}Z`,C([T1,ORNG,CREAM,'#5B7FA8',PINK][i%5],S));Ci(u,-z,r,C(SK[[0,3,2,1][i%4]],S+.2),r*1.1);g.fillStyle=C(HAIR[(i*3+1)%6],S);g.beginPath();g.ellipse(u,-z-.7,r*1.06,r*1.05,0,Math.PI*.95,TAU*1.02);g.fill()};
  return{l,w,f,s,fd,pt,lum,prism,side,end,tS,tE,S,EN,chrome,tyre,wheel,lamps,head,m:f[0]-f[1]>0?1:-1,ph:(c.roll||0)/6.7*3}}
 function car(c,t=0){const{x,y,a,type='sedan',col='#FF6B3D',col2=CREAM,brake=0}=c,{l,w,f,s,fd,pt,lum,prism,side,end,tS,tE,S,EN,chrome,tyre,wheel,lamps,head}=rig(c,t);
  const glass=E('#A9D9D6','#29465c');

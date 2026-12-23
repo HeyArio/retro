@@ -123,7 +123,7 @@ function rig(c,t=0){const{x,y,a,type='sedan',col='#FF6B3D',brake=0}=c,D=CAR[type
  {const q=[pt(-l,-w,0),pt(l,-w,0),pt(l,w,0),pt(-l,w,0)].map(p=>[p[0]+5,p[1]+3]);poly(q,`rgba(5,28,38,${.34-.1*N})`)}
  const wheel=u=>{Ci(u,-6.3,8,C('#10262B',.7));Ci(u,-6,6.7,tyre);Ci(u,-6,4.9,C(CREAM,S+.12));Ci(u,-6,3.7,tyre);Ci(u,-6,2.9,chrome);const r=(c.roll||0)/6.7*(1);for(let i=0;i<3;i++){const q=r+i*TAU/3;ln([[u,-6],[u+Math.cos(q)*2.7,-6+Math.sin(q)*2.7]],C(col=='#FBF3DE'?ORNG:col,.8),1)}};
  const lamps=(z,v,r=2.7)=>{if(fd>0)for(const q of[-v,v]){Ci(q,-z,r+.9,chrome);if(N>.4)glow('#fff0b0',12);Ci(q,-z,r,E('#FFF6D8','#fffbe6'));dark()}else for(const q of[-v,v]){if(N>.4||brake)glow('#ff4a2a',brake?14:7);Ci(q,-z,r*.92,brake?'#ff5a3a':E('#C9362B','#ff4a34'));dark()}};
- const head=(u,z,i,r=3.3)=>{fill(`M${u-r*1.7} ${-z+r*3}Q${u-r*1.6} ${-z+r*1.1} ${u} ${-z+r}T${u+r*1.7} ${-z+r*3}Z`,C([T1,ORNG,CREAM,'#5B7FA8',PINK][i%5],S));Ci(u,-z,r,C(SK[[0,3,2,1][i%4]],S+.2),r*1.1);g.fillStyle=C(HAIR[(i*3+1)%6],S);g.beginPath();g.ellipse(u,-z-.7,r*1.06,r*1.05,0,Math.PI*.95,TAU*1.02);g.fill()};
+ const head=(u,z,i,r=3.3)=>{i=Math.abs(i)|0;fill(`M${u-r*1.7} ${-z+r*3}Q${u-r*1.6} ${-z+r*1.1} ${u} ${-z+r}T${u+r*1.7} ${-z+r*3}Z`,C([T1,ORNG,CREAM,'#5B7FA8',PINK][i%5],S));Ci(u,-z,r,C(SK[[0,3,2,1][i%4]],S+.2),r*1.1);g.fillStyle=C(HAIR[(i*3+1)%6],S);g.beginPath();g.ellipse(u,-z-.7,r*1.06,r*1.05,0,Math.PI*.95,TAU*1.02);g.fill()};
  return{l,w,f,s,fd,pt,lum,prism,side,end,tS,tE,S,EN,chrome,tyre,wheel,lamps,head,m:f[0]-f[1]>0?1:-1,ph:(c.roll||0)/6.7*3}}
 function car(c,t=0){const{x,y,a,type='sedan',col='#FF6B3D',col2=CREAM,brake=0}=c,{l,w,f,s,fd,pt,lum,prism,side,end,tS,tE,S,EN,chrome,tyre,wheel,lamps,head}=rig(c,t);
  const glass=E('#A9D9D6','#29465c');
@@ -248,7 +248,7 @@ const pointP=(x,z,w,h)=>`M${x} ${-z}V${-z-h*.62}Q${x+w*.06} ${-z-h*.88} ${x+w/2}
 /* a plain opening in one tone, for glass that needs no frame */
 const pane=(x,z,w,h,i,j)=>R(x,-z-h,w,h,glassCol(i,j));
 const panes=(x0,x1,z0,z1,nx,nz,gap,s)=>{const w=(x1-x0)/nx,h=(z1-z0)/nz;for(let i=0;i<nx;i++)for(let j=0;j<nz;j++)R(x0+i*w+gap/2,-z0-(j+1)*h+gap/2,w-gap,h-gap,glassCol(i+s,j+s*3))};
-const bricks=(x0,x1,z0,z1,c,L,d=.6)=>{for(let j=0;j<(z1-z0)/5;j++)for(let i=0;i<(x1-x0)/15;i++)if(hash(i+x0,j*1.7)>d)R(x0+2+i*15+(j%2)*6,-z0-j*5-3.4,7,1.3,C(c,L))};
+const bricks=(x0,x1,z0,z1,c,L,d=.6)=>{for(let j=0;j<(z1-z0)/5;j++)for(let i=0;i<(x1-x0)/15;i++)if(hash(i+x0,j*1.7)>d){const u=x0+2+i*15+(j%2)*6;if(u+7<=x1||u<x0+15)R(u,-z0-j*5-3.4,7,1.3,C(c,L))}};
 const board=(x,z,w,h,c,s,size,tc,L=LY,o={})=>{R(x,-z-h,w,h,C(c,L+.06),o.r||1);txt(s,x+w/2,-z-h/2+.3,size,C(tc,1),{sp:o.sp==null?.6:o.sp})};
 const cog=(x,y,r,n,rot,c,c2)=>{g.fillStyle=c;g.beginPath();for(let i=0;i<n*4;i++){const a=rot+i/(n*4)*TAU,k=i%4<2?r:r*.8;i?g.lineTo(x+Math.cos(a)*k,y+Math.sin(a)*k):g.moveTo(x+Math.cos(a)*k,y+Math.sin(a)*k)}g.closePath();g.fill();if(c2){Ci(x,y,r*.55,c2);for(let i=0;i<4;i++)ln([[x,y],[x+Math.cos(rot+i*PI/2)*r*.6,y+Math.sin(rot+i*PI/2)*r*.6]],c,r*.13);Ci(x,y,r*.17,c)}};
 /* a beast seen flat from the side, nose to +x; ph turns the legs */

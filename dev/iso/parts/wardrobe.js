@@ -88,7 +88,7 @@ const pointP=(x,z,w,h)=>`M${x} ${-z}V${-z-h*.62}Q${x+w*.06} ${-z-h*.88} ${x+w/2}
 /* a plain opening in one tone, for glass that needs no frame */
 const pane=(x,z,w,h,i,j)=>R(x,-z-h,w,h,glassCol(i,j));
 const panes=(x0,x1,z0,z1,nx,nz,gap,s)=>{const w=(x1-x0)/nx,h=(z1-z0)/nz;for(let i=0;i<nx;i++)for(let j=0;j<nz;j++)R(x0+i*w+gap/2,-z0-(j+1)*h+gap/2,w-gap,h-gap,glassCol(i+s,j+s*3))};
-const bricks=(x0,x1,z0,z1,c,L,d=.6)=>{for(let j=0;j<(z1-z0)/5;j++)for(let i=0;i<(x1-x0)/15;i++)if(hash(i+x0,j*1.7)>d)R(x0+2+i*15+(j%2)*6,-z0-j*5-3.4,7,1.3,C(c,L))};
+const bricks=(x0,x1,z0,z1,c,L,d=.6)=>{for(let j=0;j<(z1-z0)/5;j++)for(let i=0;i<(x1-x0)/15;i++)if(hash(i+x0,j*1.7)>d){const u=x0+2+i*15+(j%2)*6;if(u+7<=x1||u<x0+15)R(u,-z0-j*5-3.4,7,1.3,C(c,L))}};
 const board=(x,z,w,h,c,s,size,tc,L=LY,o={})=>{R(x,-z-h,w,h,C(c,L+.06),o.r||1);txt(s,x+w/2,-z-h/2+.3,size,C(tc,1),{sp:o.sp==null?.6:o.sp})};
 const cog=(x,y,r,n,rot,c,c2)=>{g.fillStyle=c;g.beginPath();for(let i=0;i<n*4;i++){const a=rot+i/(n*4)*TAU,k=i%4<2?r:r*.8;i?g.lineTo(x+Math.cos(a)*k,y+Math.sin(a)*k):g.moveTo(x+Math.cos(a)*k,y+Math.sin(a)*k)}g.closePath();g.fill();if(c2){Ci(x,y,r*.55,c2);for(let i=0;i<4;i++)ln([[x,y],[x+Math.cos(rot+i*PI/2)*r*.6,y+Math.sin(rot+i*PI/2)*r*.6]],c,r*.13);Ci(x,y,r*.17,c)}};
 /* a beast seen flat from the side, nose to +x; ph turns the legs */

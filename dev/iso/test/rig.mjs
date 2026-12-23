@@ -30,7 +30,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, dev
 // gate rAF so strips are stepped by hand
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__gate = /[?&]gate=1/.test(location.search); window.__held = [];
-  const _r = window.requestAnimationFrame.bind(window);
+  var _r = window.requestAnimationFrame.bind(window);
   window.__raf = _r;
   window.requestAnimationFrame = f => window.__gate ? (window.__held.push(f), 0) : _r(f);
   window.__tick = t => { const h = window.__held; window.__held = []; h.forEach(f => f(t)); };

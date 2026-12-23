@@ -2040,7 +2040,7 @@
           monorail.served = false;
           waiting = 2 + Math.floor(rng8() * 3);
           if (rng4() < 0.35) {
-            postBulletin('MONORAIL DEPARTING — PLATFORM ' + (monorail.dir === 1 ? '1' : '2'));
+            postBulletin((isoOn() && LINE_NAME[STYLE] || 'MONORAIL') + ' DEPARTING — PLATFORM ' + (monorail.dir === 1 ? '1' : '2'));
           }
         }
       }
@@ -6614,15 +6614,15 @@
       styleVignette('rgba(28,16,6,0.5)');
     } else if (s === 'dieselpunk') {
       drawMotes(12, 7, true, 'rgba(40,38,30,0.4)', 3.5, false);
-      styleVignette('rgba(8,8,5,0.62)');
+      styleVignette(isoOn() ? 'rgba(8,8,5,0.36)' : 'rgba(8,8,5,0.62)');
     } else if (s === 'clockpunk') {
       styleVignette('rgba(20,20,32,0.4)');
     } else if (s === 'artdeco' || s === 'decopunk') {
-      var m = 12;
+      var m = 12, low = isoOn() ? VIEW_H - 48 : VIEW_H;       // from above, the frame ends at the caption band
       ctx.strokeStyle = glowRGBA(BRASS, s === 'decopunk' ? 0.6 : 0.45); ctx.lineWidth = 3;
-      ctx.strokeRect(m, m, VIEW_W - m * 2, VIEW_H - m * 2);
-      ctx.lineWidth = 1.2; ctx.strokeRect(m + 6, m + 6, VIEW_W - (m + 6) * 2, VIEH(VIEW_H, m));
-      var corners = [[m, m, 1, 1], [VIEW_W - m, m, -1, 1], [m, VIEW_H - m, 1, -1], [VIEW_W - m, VIEW_H - m, -1, -1]];
+      ctx.strokeRect(m, m, VIEW_W - m * 2, low - m * 2);
+      ctx.lineWidth = 1.2; ctx.strokeRect(m + 6, m + 6, VIEW_W - (m + 6) * 2, VIEH(low, m));
+      var corners = [[m, m, 1, 1], [VIEW_W - m, m, -1, 1], [m, low - m, 1, -1], [VIEW_W - m, low - m, -1, -1]];
       ctx.lineWidth = 2;
       for (i = 0; i < corners.length; i++) {
         var c = corners[i];
@@ -8421,9 +8421,61 @@
     return n - Math.floor(n);
   }
 
-  function drawFarTower(t, h) {
+  // what each age calls its overhead line
+  var LINE_NAME = {
+    clockpunk: 'CABLE-WAY', steampunk: 'ELEVATED RAILWAY', artdeco: 'ELEVATED', dieselpunk: 'OVERHEAD RAILWAY',
+    decopunk: 'SKYLINER', cassette: 'PEOPLE MOVER', cyberpunk: 'SKYTUBE', present: 'GREENLINE', orbital: 'RINGLINE',
+    solarpunk: 'VINE LINE', biopunk: 'VINE LINE', nanopunk: 'MAGNET LINE', silkpunk: 'WIND TRAM'
+  };
+
+  // from above, the horizon keeps the town's own century
+  var FAR_TOPS = {
+    clockpunk: { k: 0.6, tops: ['gable', 'spire', 'keep', 'gable', 'spire', 'onion', 'gable', 'keep'] },
+    steampunk: { k: 0.72, tops: ['gable', 'stack', 'onion', 'gable', 'spire', 'stack', 'gable', 'stack'] },
+    artdeco: { k: 1, tops: ['step', 'step', 'spire', 'step', 'step', 'onion', 'step', 'spire'] },
+    dieselpunk: { k: 0.9, tops: ['stack', 'step', 'stack', 'gable', 'stack', 'step', 'stack', 'step'] },
+    silkpunk: { k: 0.8, tops: ['eaves', 'eaves', 'spire', 'eaves', 'eaves', 'onion', 'eaves', 'eaves'] },
+    biopunk: { k: 0.75, tops: ['cap', 'cap', 'onion', 'cap', 'cap', 'cap', 'onion', 'cap'] }
+  };
+
+  function drawFarTop(top, x, w, y, k) {
+    var c = x + w / 2;
+    ctx.beginPath();
+    if (top === 'gable') {
+      ctx.moveTo(x - 2, y + 0.5); ctx.lineTo(c, y - 19 * k); ctx.lineTo(x + w + 2, y + 0.5); ctx.fill();
+      ctx.fillRect(x + w * 0.72, y - 18 * k, 4, 14 * k);
+    } else if (top === 'spire') {
+      ctx.moveTo(x + w * 0.2, y + 0.5); ctx.lineTo(c, y - 50 * k); ctx.lineTo(x + w * 0.8, y + 0.5); ctx.fill();
+    } else if (top === 'keep') {
+      for (var i = 0; i < 4; i++) ctx.fillRect(x - 2 + i * (w + 4) * 0.27, y - 7 * k, (w + 4) * 0.17, 8 * k);
+    } else if (top === 'onion') {
+      ctx.moveTo(x + w * 0.14, y + 0.5);
+      ctx.bezierCurveTo(x - w * 0.1, y - 20 * k, c - 2, y - 24 * k, c, y - 40 * k);
+      ctx.bezierCurveTo(c + 2, y - 24 * k, x + w * 1.1, y - 20 * k, x + w * 0.86, y + 0.5); ctx.fill();
+    } else if (top === 'stack') {
+      ctx.fillRect(x + w * 0.2, y - 38 * k, 6, 39 * k); ctx.fillRect(x + w * 0.2 - 1, y - 40 * k, 8, 4 * k);
+      ctx.fillRect(x + w * 0.6, y - 26 * k, 5, 27 * k); ctx.fillRect(x + w * 0.6 - 1, y - 28 * k, 7, 3 * k);
+    } else if (top === 'step') {
+      ctx.fillRect(x + w * 0.14, y - 13 * k, w * 0.72, 14 * k);
+      ctx.fillRect(x + w * 0.3, y - 25 * k, w * 0.4, 13 * k);
+      ctx.moveTo(c - 3, y - 24 * k); ctx.lineTo(c, y - 52 * k); ctx.lineTo(c + 3, y - 24 * k); ctx.fill();
+    } else if (top === 'eaves') {
+      for (var j = 0; j < 3; j++) {
+        var ey = y + (j * 26 - 0.5) * k, ew = w * 0.5 + 5 + j * 2;
+        ctx.moveTo(c - ew, ey - 1); ctx.quadraticCurveTo(c - ew * 0.5, ey, c - w * 0.22, ey - 13 * k);
+        ctx.lineTo(c + w * 0.22, ey - 13 * k); ctx.quadraticCurveTo(c + ew * 0.5, ey, c + ew, ey - 1);
+        ctx.lineTo(c + ew - 5, ey + 3); ctx.lineTo(c - ew + 5, ey + 3); ctx.closePath();
+      }
+      ctx.fill();
+    } else {                                      // a cap, for the grown city
+      ctx.ellipse(c, y + 5, w * 0.72, 24 * k, 0, Math.PI, 0); ctx.fill();
+    }
+  }
+
+  function drawFarTower(t, h, old) {
     var x = t.x, w = t.w, y = GROUND_Y - h, c = x + w / 2, k = Math.min(1, h / 160);
     ctx.fillRect(x, y, w, h);
+    if (old) { drawFarTop(old.tops[t.kind], x, w, y, k); return; }
     if (t.kind === 1) {                           // setbacks and a needle
       ctx.fillRect(x + w * 0.18, y - 13 * k, w * 0.64, 14 * k);
       ctx.fillRect(x + w * 0.34, y - 24 * k, w * 0.32, 12 * k);
@@ -8447,19 +8499,19 @@
 
   function drawFarCity(litLevel) {
     var g = farG < 0 ? 1 : farG, lit = Math.round(litLevel * 24) / 24;
-    var dark = outage.phase === 1;
+    var dark = outage.phase === 1, old = isoOn() ? FAR_TOPS[STYLE] : null;
     for (var r = 0; r < 2; r++) {
       ctx.save();
       ctx.translate(parX * (r ? 0.16 : 0.08), 0);
-      sheet('far' + r, air.key + STYLE + lit + '|' + Math.round(g * 90) + dark, function () {
+      sheet('far' + r, air.key + STYLE + lit + '|' + Math.round(g * 90) + dark + (old ? 'o' : ''), function () {
         var n = r;
         for (var i = 0; i < FAR[n].length; i++) {
           var t = FAR[n][i];
           var up = easeOutBack(clamp01(g * 1.9 - t.late * 0.9));
           if (up <= 0.02) continue;
-          var h = t.h * CITY_K * (0.34 + 0.66 * up);
+          var h = t.h * CITY_K * (0.34 + 0.66 * up) * (old ? old.k : 1);
           ctx.fillStyle = airColor(TEALS[t.seed % 2], (n ? 0.5 : 0.7) + (t.seed % 5) * 0.022);
-          drawFarTower(t, h);
+          drawFarTower(t, h, old);
           // windows: pinpricks by day, lights by night
           var step = n ? 7 : 6, top = GROUND_Y - h + 9;
           ctx.fillStyle = lit > 0.5 ? glowRGBA(BRASS, n ? 0.72 : 0.5) : glowRGBA(CREAM_HI, n ? 0.34 : 0.22);
