@@ -8,7 +8,7 @@ function tree0(v,se=0){const conifer=v%5==4,sets=[['#2F8F78','#4FA98A','#1F7563'
 /* ---- quiet lots: the houses that stand until the town needs the ground ---- */
 const lawn=(x0,y0,x1,y1,c='#98C4A3')=>p3([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],Ct(c));
 const fence=(x0,y0,x1,y1,c=CREAM)=>{const n=Math.round(Math.hypot(x1-x0,y1-y0)/6);line3([[x0,y0,8],[x1,y1,8]],C(c,.9),1.1);line3([[x0,y0,4],[x1,y1,4]],C(c,.9),1.1);for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;line3([[x,y,0],[x,y,10.5]],C(c,.95),1.7)}};
-const parkedCar=(x,y,a,type,col,id)=>add('pc'+x+'.'+y,a?[x-17,y-44,x+17,y+44]:[x-44,y-17,x+44,y+17],50,()=>car({type,col,x,y,a:a?-PI/2:0,v:0,roll:0,id},0));
+const parkedCar=(x,y,a,type,col,id)=>add('pc'+x+'.'+y,a?[x-17,y-44,x+17,y+44]:[x-44,y-17,x+44,y+17],50,()=>KIT.car({type,col,x,y,a:a?-PI/2:0,v:0,roll:0,id},0));
 for(let v=0;v<6;v++){const hx0=[42,16,48,20,44,24][v],hy=[44,36,40,50,34,46][v];tpl('home'+v,0,150,176,30,{quiet:1});
  add('lawn'+v,[2,2,174,148],1,()=>{lawn(2,2,174,148,['#98C4A3','#A3CBA8','#93C09D'][v%3]);lawn(hx0+36,hy+62,hx0+48,148,'#E3D7B6');lawn(hx0+88,hy+56,hx0+106,148,'#D2C7A4');for(let i=0;i<16;i++){const x=6+hash(i,v+5)*160,y=8+hash(i,v+6)*134;if(x>hx0-8&&x<hx0+116&&y>hy-14)continue;const[a,b]=iso(x,y);if(LS.s<.5)Ci(a,b,1.4,C([CREAM,ORNG,PINK,BRASS][i%4],1))}},0,{flat:1});
  add('hfence'+v,[2,146,hx0+32,148],11,()=>fence(4,147,hx0+30,147,v%2?CREAM:'#D9A35A'));

@@ -8,7 +8,7 @@ const add=(id,box,h,draw,live,o={})=>{const n=Object.assign({id,x0:box[0],y0:box
 /* people with something to do; x,y on the ground */
 const idle=(x,y,o,f)=>add('idle'+x+'.'+y,[x-3,y-3,x+3,y+3],46,0,t=>{const[a,b]=iso(x,y);g.save();g.translate(a,b);Ci(1.5,.4,7,SHADE(),3.2);person({...o,...(f?f(t):0),size:o.size||1},t);g.restore()},{wx:16,idle:[x,y]});
 const sitter=(x,y,o)=>add('sit'+x+'.'+y,[x-3,y+6,x+3,y+10],40,0,t=>{const[a,b]=iso(x,y);g.save();g.translate(a-4,b+5);person({...o,sit:1,m:1,carry:'',arm:.9,size:.95},t);g.restore()},{wx:16,idle:[x,y]});
-const put=(k,x,y)=>add('prop.'+k+x+'.'+y,[x-9,y-7,x+9,y+7],k=='cart'?58:42,k=='cart'?0:()=>{const[a,b]=iso(x,y);g.save();g.translate(a,b);prop[k]();g.restore()},k=='cart'?t=>{const[a,b]=iso(x,y);g.save();g.translate(a,b);prop.cart(t);g.restore()}:0,{wx:26});
+const put=(k,x,y)=>add('prop.'+k+x+'.'+y,[x-9,y-7,x+9,y+7],k=='cart'?58:42,k=='cart'?0:()=>{const[a,b]=iso(x,y);g.save();g.translate(a,b);KIT.prop[k]();g.restore()},k=='cart'?t=>{const[a,b]=iso(x,y);g.save();g.translate(a,b);KIT.prop.cart(t);g.restore()}:0,{wx:26});
 const plant=(x,y,v)=>add('tree'+x+'.'+y,[x-3,y-3,x+3,y+3],58,0,0,{tree:v,wx:16,tx:x,ty:y});
 /* window with a frame, a sill and sometimes a blind; (x,z) is its foot on the wall */
 const win=(x,z,w,h,i,j,fr=CREAM,L=LY)=>{R(x-1.2,-z-h-1.2,w+2.4,h+2.4,C(fr,L+.16));R(x,-z-h,w,h,glassCol(i,j));const q=hash(j*3+1,i*7);if(q<.32)R(x,-z-h,w,h*(.25+q),E('#F1E3BF','#ffe9b8'));else if(q>.72){const k=E('#F3C9A0','#ffcf94');fill(`M${x} ${-z-h}H${x+w*.42}Q${x+w*.3} ${-z-h*.4} ${x} ${-z-h*.25}Z`,k);fill(`M${x+w} ${-z-h}H${x+w*.58}Q${x+w*.7} ${-z-h*.4} ${x+w} ${-z-h*.25}Z`,k)};R(x-2,-z,w+4,1.7,C(fr,L+.2))};

@@ -81,5 +81,7 @@ window.MUNICITRON_ISO={
  draw:drawTown,
  forget(){SPR.clear();RES=0;EPM='';if(!W)return;for(const o of W.cars.concat(W.convoy,W.walkers))o.st=null;for(const n of STAT.concat(FLAT))if(n.p){n.p.lc=n.p.lx=null;if(n.p.lb===0)delete n.p.lb}W.railN=null;DIRTY=1},
  at:b=>{const I=W&&W.insts.find(q=>q.u.b===b);if(!I)return null;const[tx,ty]=shiftOf(),[a,c]=iso(I.X+80,I.y-60);return[tx+a*Z,ty+c*Z]},
- debug:()=>({W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
+ /* for the workbench: one drawing on a sheet of paper */
+ stamp(c,name,x,y,k,L,t=1.3){const keep=g,o=TPL[name],[a,b]=iso(o.ax,o.ay);G(c);g._k=k;setLight(...L);g.save();g.translate(x,y);g.scale(k,k);g.translate(-a,-b);const P=o.parts.filter(p=>!p.flat),done=new Set,go=p=>{if(done.has(p))return;done.add(p);for(const q of P)if(q!==p&&behind(q,p)>0)go(q);one(p)},one=p=>{if(p.tree!=null){g.save();g.translate(...iso(p.tx,p.ty));KIT.tree(p.tree%20,SEASON);g.restore()}else{if(p.draw)p.draw();if(p.live)p.live(t)}};o.parts.filter(p=>p.flat).forEach(one);P.forEach(go);g.restore();G(keep);setLight(...LIVE)},
+ debug:()=>({API,G,setLight,LIVE,W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
 };
