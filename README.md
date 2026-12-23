@@ -70,8 +70,9 @@ skaters come out.
 - `css/styles.css` — all styling (palette tokens in `:root`)
 - `js/city.js` — the living city: seeded generation, growth, weather,
   time of day, calendar, ambient life, bulletin wire
-- `js/isocity.js` — the 1958 town seen from above: streets, buildings,
-  cars, people (see "The town from above")
+- `js/isocity.js` — the town seen from above: streets, traffic, people,
+  and 1958's own drawings (see "The town from above")
+- `js/iso/*.js` — the drawings of each other age, loaded when chosen
 - `js/municitron.js` — console logic (knobs, lever, gauge, transmit, coin,
   machine personality)
 - `js/postcard.js` — composes and downloads the postcard PNG (and pastes
@@ -206,22 +207,28 @@ and the rail is real 1958 hardware, not labelled keys:
 
 ## The town from above
 
-1958 is drawn from a raised corner angle, as a flat illustrated town:
-streets with working traffic lights, about thirty kinds of building and park,
-and drivers, walkers, dogs and shoppers going about their day. The
-other ages keep the side-on poster described below.
+Every age is drawn from a raised corner angle, as a flat illustrated
+town: streets with working traffic lights, about thirty kinds of building
+and park, and drivers, walkers, dogs and shoppers going about their day.
+Each age has its own buildings, homes, landmarks, vehicles, clothes, street
+furniture, trees, boats and elevated line.
 
 `js/city.js` still runs everything — growth, census, dials, weather,
 events — and hands `js/isocity.js` the state to draw each frame. The
 street plan comes from the seed, so the same seed is always the same
 town, and lots fill in the order the simulation builds them. Buildings
 are painted once per light and kept as sheets; only what moves is
-drawn live. If `js/isocity.js` is missing or fails, 1958 falls back to
-the side-on view.
+drawn live.
+
+1958 is part of `js/isocity.js`. The other ages are one file each in
+`js/iso/`, fetched the first time that age is chosen. If a file is missing
+or fails, that age falls back to the side-on view. All of them are
+generated from `dev/iso/`; see its README.
 
 ## The poster
 
-The city is drawn as a cut-paper travel poster: flat shapes, no
+The sky and far skyline belong to every age. The buildings described here
+are the side-on view, now the fallback. The city is drawn as a cut-paper travel poster: flat shapes, no
 gradients. The sky is a set of stepped rings rising off the horizon
 behind an oversized sun or moon. Two ranks of distant towers take the
 colour of the air, then the back row, then the front lots, then a

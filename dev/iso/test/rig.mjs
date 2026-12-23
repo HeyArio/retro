@@ -3,8 +3,9 @@ import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { createServer } from 'node:net';
 const here = import.meta.dirname; mkdirSync(path.join(here, 'out'), { recursive: true });
-const port = 9333 + Math.floor(Math.random() * 500);
+const port = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome'), [
   ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
   '--headless=new', '--remote-debugging-port=' + port, '--no-first-run', '--mute-audio',
@@ -17,7 +18,7 @@ for (let i = 0; i < 60; i++) {
     ws = new WebSocket(l.find(t => t.type === 'page').webSocketDebuggerUrl); break;
   } catch { await sleep(200); }
 }
-await new Promise(r => ws.onopen = r);
+await new Promise(r => ws.onopen = r); globalThis.__ws = ws;
 ws.onmessage = m => {
   const d = JSON.parse(m.data);
   if (d.id) { const w = wait.get(d.id); wait.delete(d.id); d.error ? w[1](new Error(JSON.stringify(d.error))) : w[0](d.result); }
@@ -29,7 +30,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, dev
 // gate rAF so strips are stepped by hand
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__gate = /[?&]gate=1/.test(location.search); window.__held = [];
-  const _r = window.requestAnimationFrame.bind(window);
+  var _r = window.requestAnimationFrame.bind(window);
   window.__raf = _r;
   window.requestAnimationFrame = f => window.__gate ? (window.__held.push(f), 0) : _r(f);
   window.__tick = t => { const h = window.__held; window.__held = []; h.forEach(f => f(t)); };

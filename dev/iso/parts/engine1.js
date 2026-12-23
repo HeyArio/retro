@@ -4,7 +4,7 @@
    ====================================================================== */
 const PX=515,PY=450,HALF=62;                      // street spacing; centre line to the middle of a pavement
 const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-const TALL=['hotel','slab','deco','round','flats','brick','news'],
+let TALL=['hotel','slab','deco','round','flats','brick','news'],
       MID=['court','church','works','cinema','bank','store','rows','market','school','stars','fire','diner','motel','bowl','gas','orbit'];
 let W=null;                                       // the town that is standing
 
@@ -62,7 +62,7 @@ function furnish(w,rnd){const N0=[];w.lamps=[];w.street=N0;const near=(v,a)=>a.s
  for(const h of w.H)for(const s of[-1,1])run(h,xs,(d,n)=>{const y=h.c+s*55;if((n+(s>0?1:0))%2)thing(d,y,{kind:'lamp',h:68,extra:((n%4)+4)%4>1});else if(hash(n,h.n*7+s)<.62)thing(d,y,{kind:'tree',tree:Math.floor(hash(n,h.n+s*3)*3.2),h:58,rx:3,ry:3})});
  for(const v of w.V)for(const s of[-1,1])run(v,ys,(d,n)=>{const x=v.c+s*(v.wet?72:55);if((n+(s>0?1:0))%2)thing(x,d,{kind:'lamp',h:68,extra:((n%4)+4)%4>1});else if(hash(n,v.n*5+s)<.62)thing(x,d,{kind:'tree',tree:Math.floor(hash(n,v.n+s*4)*3.2),h:58,rx:3,ry:3})});
  for(const n of N0)if(n.kind=='lamp')w.lamps.push(n);
- const P=['hydrant','mail','bench','phone','news','hydrant','bench','mail'];
+ const P=KIT.street;
  for(const t of w.ints.values()){if(!t.wet)for(const[dx,dy,d,s]of[[-58,56,'A',1],[58,-56,'A',-1],[-56,-58,'B',-1],[56,58,'B',1]])thing(t.x+dx,t.y+dy,{kind:'signal',t,d,h:62,wx:12});
   let k=Math.floor(rnd()*8);for(const[dx,dy]of[[-59,-96],[-104,60],[106,-58],[59,104]]){const kind=P[k++%8];if(rnd()<.8)thing(t.x+dx,t.y+dy,{kind:'prop',prop:kind,h:42,rx:9,ry:7,wx:26})}}}
 const road=(w,ax,n)=>(ax=='H'?w.H:w.V).find(r=>r.n===n);
@@ -74,7 +74,7 @@ const road=(w,ax,n)=>(ax=='H'?w.H:w.V).find(r=>r.n===n);
 const CYC=[['A',7],['x',3],['B',7],['x',3],['W',2],['w',4.4]],CT=CYC.reduce((a,b)=>a+b[1],0);
 let T=0;
 function signal(t){if(t.tick===T)return t;t.tick=T;const cl=W.clears.get(t.j);if(cl!=null){t.sig=T-cl>3.2||t.was=='A'?'A':'x';t.left=9;return t}let q=(T+t.ph)%CT;for(const[k,d]of CYC){if(q<d){t.sig=t.was=k;t.left=d-q;return t}q-=d}return t}
-const FLEET=[['conv',ORNG,CREAM],['taxi','#FFC94A'],['sedan','#7DBFAE',CREAM],['bus',T2],['wagon','#F2E2BC',T1],['police',INK,CREAM],['sedan','#F08FB0',CREAM],['pick','#3E7F9A'],['van',CREAM],['sedan','#D8402B',CREAM],['conv','#4FC0BE',CREAM],['taxi','#FFC94A'],
+let FLEET=[['conv',ORNG,CREAM],['taxi','#FFC94A'],['sedan','#7DBFAE',CREAM],['bus',T2],['wagon','#F2E2BC',T1],['police',INK,CREAM],['sedan','#F08FB0',CREAM],['pick','#3E7F9A'],['van',CREAM],['sedan','#D8402B',CREAM],['conv','#4FC0BE',CREAM],['taxi','#FFC94A'],
  ['wagon','#7DBFAE','#B9773F'],['sedan','#F2E2BC',T1],['conv','#F08FB0',CREAM],['bus',ORNG],['pick','#D8402B'],['sedan','#4FA0A8',CREAM],['taxi','#FFC94A'],['van','#F08FB0'],['sedan','#FFC94A',INK],['wagon','#C9705A',CREAM],['conv','#D8402B',CREAM],['sedan','#7DBFAE',INK],['taxi','#FFC94A'],['pick','#C9A27A'],['sedan','#F08FB0',CREAM],['wagon','#4FC0BE',CREAM]];
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];           // E S W N: a right turn is one step on
 /* a trip: straight runs joined by right turns, with the stop lines met on the way */
@@ -94,7 +94,7 @@ function spot(r,s,hint){const P=r.P;let k=hint|0;while(k<P.length-1&&s>P[k].s0+P
 let cn=1;const crnd=()=>hash(cn++,57.3);
 function newCar(i){const[type,col,col2]=FLEET[i],c={id:i,type,col,col2,v:0,roll:0,max:58+hash(i,8)*16,x:0,y:0,a:0,hide:1,wait:i*.15,k:0};return c}
 const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
-function launch(c,cars,warm){const r=trip(W,crnd,c.type=='bus');if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
+function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
  if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.hide=0;place(c);return 1}
 /* is any of this car still in the junction? */
 const inBox=(o,t,m)=>{const co=Math.abs(Math.cos(o.a)),si=Math.abs(Math.sin(o.a)),D=CAR[o.type];return Math.abs(o.x-t.x)<m+D.L/2*co+D.W/2*si&&Math.abs(o.y-t.y)<m+D.L/2*si+D.W/2*co};
@@ -119,8 +119,8 @@ const CORN={NW:[-1,-1],NE:[1,-1],SW:[-1,1],SE:[1,1]},OVER={NW:['NE','SW'],NE:['N
 let wn=1;const wrnd=()=>hash(wn++,91);
 const cornerAt=(t,c)=>[t.x+CORN[c][0]*HALF,t.y+CORN[c][1]*HALF];
 function people(w,rnd){w.walkers=[];const ts=[...w.ints.values()].filter(t=>Math.abs((t.x-t.y)*KX-w.cx)<1080&&(t.x+t.y)/2>w.top-30&&(t.x+t.y)/2<w.top+640);w.hub=ts;if(!ts.length)return;
- for(let i=0;i<72;i++){const p=dressed(i),t=ts[Math.floor(hash(i,21)*ts.length)],c=['NW','NE','SW','SE'][Math.floor(hash(i,22)*4)],k=cornerAt(t,c);
-  const q={o:p,id:i,t,c,x:k[0],y:k[1],v:21+hash(i,23)*9,p:hash(i,24)*6,off:(hash(i,25)-.5)*11,dx:0,dy:0,wait:0,dog:i%9==4};next(q);if(q.to){const f=hash(i,26);q.x+=(q.to[0]-q.x)*f*(q.cross?0:1);q.y+=(q.to[1]-q.y)*f*(q.cross?0:1)}w.walkers.push(q)}}
+ for(let i=0;i<72;i++){const p=KIT.dressed(i),t=ts[Math.floor(hash(i,21)*ts.length)],c=['NW','NE','SW','SE'][Math.floor(hash(i,22)*4)],k=cornerAt(t,c);
+  const q={o:p,id:i,t,c,x:k[0],y:k[1],v:21+hash(i,23)*9,p:hash(i,24)*6,off:(hash(i,25)-.5)*11,dx:0,dy:0,wait:0,dog:KIT.dog&&i%9==4};next(q);if(q.to){const f=hash(i,26);q.x+=(q.to[0]-q.x)*f*(q.cross?0:1);q.y+=(q.to[1]-q.y)*f*(q.cross?0:1)}w.walkers.push(q)}}
 function dressed(i){const o={...FO[i%12]};if(i>=12){const h=n=>hash(i*2.3+1,n);o.c=[T1,'#E9785A','#6FA8B8','#C9A3C4',BRASS,'#7FB59A','#D8402B',CREAM][Math.floor(h(41)*8)];o.skin=Math.floor(h(42)*4);o.hair=h(43)>.93?5:Math.floor(h(44)*5);o.dot=h(45)>.7;const L=o.k=='lady',M=o.k=='man'||o.k=='coat';if(L){o.hat=['',0,'pill','sun',''][Math.floor(h(46)*5)];o.carry=['bag','shop','bag',''][Math.floor(h(47)*4)];o.cc=[CREAM,RUST,T2,BRASS][Math.floor(h(48)*4)]}if(M){o.hat=h(46)>.45?'fedora':'';o.carry=h(47)>.5?'case':'';o.hc=['#5B4A3A','#2B3A3E','#8A6A48'][Math.floor(h(48)*3)];o.c=['#3E6F8E','#8A5A44','#2F5F63','#B98B52','#6B6F8E','#C9BD98'][Math.floor(h(41)*6)]}}return o}
 /* where to from this corner? along a pavement, or over the road */
 function next(q){const k=CORN[q.c],T0_=q.t,ways=[],W2=W;
