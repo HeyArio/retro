@@ -805,8 +805,14 @@ function spot(r,s,hint){const P=r.P;let k=hint|0;while(k<P.length-1&&s>P[k].s0+P
 let cn=1;const crnd=()=>hash(cn++,57.3);
 function newCar(i){const[type,col,col2]=FLEET[i],c={id:i,type,col,col2,v:0,roll:0,max:58+hash(i,8)*16,x:0,y:0,a:0,hide:1,wait:i*.15,k:0};return c}
 const place=c=>{const p=spot(c.r,c.s,c.k);c.x=p[0];c.y=p[1];c.a=p[2];c.k=p[3];const q=c.r.P[c.k];c.e=0;if(!q.turn){c.rd=q.rd;if(q.rd.rim)c.e=Math.max(0,q.rd.lo-(q.rd.ax=='H'?c.x:c.y))}while(c.si<c.r.S.length&&c.r.S[c.si].s<c.s-112)c.si++;const s=c.r.S[c.si];c.ap=s?s.ap:'end'+c.id};
+/* two streets can also meet out past the edge, where there are no lights: whoever is first there goes, the other road waits */
+function meetsOf(rd){if(rd.meets)return rd.meets;const o=[];if(rd.rim)for(const q of rd.ax=='H'?W.V:W.H){const p=rd.lo-q.c;if(q.wet||!q.rim||p<=0||p>=OUTL)continue;let i=1;while(i<64&&WAY[i][1]<p)i++;const A=WAY[i-1],B=WAY[i];o.push({key:rd.ax=='H'?rd.n+'.'+q.n:q.n+'.'+rd.n,e:A[0]+(B[0]-A[0])*(p-A[1])/(B[1]-A[1])})}return rd.meets=o}
+function giveWay(c,all,hl){const p=c.r.P[c.k];let room=500;if(c.mt)c.mt=c.mt.filter(m=>c.s<=m.s+58+hl);if(p.turn||!p.rd.rim)return room;const H=p.rd.ax=='H',sg=p.d<2?1:-1;
+ for(const m of meetsOf(p.rd)){const s=p.s0+(p.rd.lo-m.e-(H?p.x:p.y))*sg;if(s>p.s0+p.len||s<p.s0)continue;const to=s-64-hl-c.s;if(to>150||c.s>s+58+hl||c.mt&&c.mt.some(q=>q.key==m.key))continue;
+  const held=all.some(o=>o!==c&&!o.hide&&o.mt&&o.mt.some(q=>q.key==m.key&&q.ax!=p.rd.ax)),full=all.some(o=>o!==c&&!o.hide&&o.rd===p.rd&&o.r.P[o.k].d==p.d&&o.v<14&&Math.abs((H?o.x-c.x:o.y-c.y)*sg-to-104-2*hl)<CAR[o.type].L/2+hl+20);
+  if(to<-14||to<60&&!held&&!full)(c.mt=c.mt||[]).push({key:m.key,ax:p.rd.ax,s});else if(held||full)room=Math.min(room,Math.max(0,to))}return room}
 function launch(c,cars,warm){const r=trip(W,crnd,CAR[c.type].L>96);if(!r)return 0;const s=warm?crnd()*r.len*.9:0,p=spot(r,s,0);const near=o=>o!==c&&!o.hide&&!(o.e&&o.rd!==r.P[0].rd)&&Math.hypot(o.x-p[0],o.y-p[1])<(warm?170:190);if(cars.some(near)||W.convoy.some(near))return 0;
- if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.hide=0;place(c);return 1}
+ if(warm){for(const q of r.S)if(s>q.s-130&&s<q.s+220)return 0}else{const q=r.S[0];if(q&&q.s-CAR[c.type].L/2<34){const t=signal(q.t);if(t.sig!=q.dir||t.left<4||cars.some(o=>!o.hide&&inBox(o,q.t,60)))return 0}}c.r=r;c.s=s;c.k=0;c.si=0;c.v=46;c.mt=null;place(c);{const all=cars.concat(W.convoy);giveWay(c,all,CAR[c.type].L/2);if(c.mt&&all.some(o=>o!==c&&!o.hide&&o.mt&&o.mt.some(q=>c.mt.some(m=>q.key==m.key&&q.ax!=m.ax)))){c.mt=null;return 0}}c.hide=0;return 1}
 /* is any of this car still in the junction? */
 const inBox=(o,t,m)=>{const co=Math.abs(Math.cos(o.a)),si=Math.abs(Math.sin(o.a)),D=CAR[o.type];return Math.abs(o.x-t.x)<m+D.L/2*co+D.W/2*si&&Math.abs(o.y-t.y)<m+D.L/2*si+D.W/2*co};
 function drive(c,dt,all){const r=c.r,hl=CAR[c.type].L/2;let room=500;
@@ -814,6 +820,7 @@ function drive(c,dt,all){const r=c.r,hl=CAR[c.type].L/2;let room=500;
   if(t.sig!=q.dir)room=Math.min(room,Math.max(0,to));else if(t.left<1.6&&(to>c.v*.9||c.v<34))room=Math.min(room,Math.max(0,to));
   else if(to<46)for(const o of all){if(o===c)continue;if(to>=-2&&Math.abs(Math.sin(o.a-c.a))>.5&&inBox(o,q.t,46)){room=Math.min(room,to);break}if(o.v>14)continue;const p=spot(r,q.s+hl+120,c.k),p2=spot(r,q.s+hl+190,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<44||Math.hypot(o.x-p2[0],o.y-p2[1])<44||Math.hypot(o.x-(p[0]+p2[0])/2,o.y-(p[1]+p2[1])/2)<44){room=Math.min(room,Math.max(0,to));break}}
   break}
+ room=Math.min(room,Math.max(0,giveWay(c,all,hl)));
  if(c.hold!=null&&c.hold>c.s)room=Math.min(room,c.hold-c.s);
  for(const o of all){if(o===c)continue;const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)+Math.abs(dy)>340||(c.e||o.e)&&c.rd!==o.rd)continue;const da=o.a-c.a,cs=Math.abs(Math.cos(da)),sn=Math.abs(Math.sin(da)),oh=CAR[o.type].L/2*cs+17*sn,near=20+(o.ap===c.ap?CAR[o.type].L/2*sn:0);
   for(let d=8;d<226;d+=12){const p=spot(r,c.s+d,c.k);if(Math.hypot(o.x-p[0],o.y-p[1])<near){if(d>10||o.s>c.s)room=Math.min(room,Math.max(0,d-hl-oh-14));break}}}
@@ -1168,6 +1175,6 @@ window.MUNICITRON_ISO={
  at:b=>{const I=W&&W.insts.find(q=>q.u.b===b);if(!I)return null;const[tx,ty]=shiftOf(),[a,c]=iso(I.X+80,I.y-60);return[tx+a*Z,ty+c*Z]},
  /* for the workbench: one drawing on a sheet of paper */
  stamp(c,name,x,y,k,L,t=1.3){const keep=g,o=TPL[name],[a,b]=iso(o.ax,o.ay);G(c);g._k=k;setLight(...L);g.save();g.translate(x,y);g.scale(k,k);g.translate(-a,-b);const P=o.parts.filter(p=>!p.flat),done=new Set,go=p=>{if(done.has(p))return;done.add(p);for(const q of P)if(q!==p&&behind(q,p)>0)go(q);one(p)},one=p=>{if(p.tree!=null){g.save();g.translate(...iso(p.tx,p.ty));KIT.tree(p.tree%20,SEASON);g.restore()}else{if(p.draw)p.draw();if(p.live)p.live(t)}};o.parts.filter(p=>p.flat).forEach(one);P.forEach(go);g.restore();G(keep);setLight(...LIVE)},
- debug:()=>({API,G,setLight,LIVE,W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
+ debug:()=>({wayPt,API,G,setLight,LIVE,W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
 };
 })();

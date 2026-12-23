@@ -84,5 +84,5 @@ window.MUNICITRON_ISO={
  at:b=>{const I=W&&W.insts.find(q=>q.u.b===b);if(!I)return null;const[tx,ty]=shiftOf(),[a,c]=iso(I.X+80,I.y-60);return[tx+a*Z,ty+c*Z]},
  /* for the workbench: one drawing on a sheet of paper */
  stamp(c,name,x,y,k,L,t=1.3){const keep=g,o=TPL[name],[a,b]=iso(o.ax,o.ay);G(c);g._k=k;setLight(...L);g.save();g.translate(x,y);g.scale(k,k);g.translate(-a,-b);const P=o.parts.filter(p=>!p.flat),done=new Set,go=p=>{if(done.has(p))return;done.add(p);for(const q of P)if(q!==p&&behind(q,p)>0)go(q);one(p)},one=p=>{if(p.tree!=null){g.save();g.translate(...iso(p.tx,p.ty));KIT.tree(p.tree%20,SEASON);g.restore()}else{if(p.draw)p.draw();if(p.live)p.live(t)}};o.parts.filter(p=>p.flat).forEach(one);P.forEach(go);g.restore();G(keep);setLight(...LIVE)},
- debug:()=>({API,G,setLight,LIVE,W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
+ debug:()=>({wayPt,API,G,setLight,LIVE,W,T,SPR,STAT,FLAT,spot,CAR,KIT,KITS,signal,step(dt){live(dt)},Z,TOP,TPL})
 };
