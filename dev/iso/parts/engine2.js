@@ -3,7 +3,7 @@
    between two lights the two paintings are laid over one another
    ====================================================================== */
 /* midnight, dawn, morning, noon, afternoon, dusk, evening, night: shares of day, dusk, night */
-const STN=[[0,0,1],[.45,.55,0],[1,0,0],[1,0,0],[.8,.2,0],[0,1,0],[0,.3,.7],[0,0,1]];
+let STN=[[0,0,1],[.45,.55,0],[1,0,0],[1,0,0],[.8,.2,0],[0,1,0],[0,.3,.7],[0,0,1]];
 let RES=1,RWANT=0,TICK=0,MIXL=[],PRE=[],LIVE=[1,0,0,0],EPM='',BUDGET=0,SEASON=0,SKYQ=[],still=false,S=null;
 const SPR=new Map;
 const lid_=(d,k,n,s,x)=>d.toFixed(2)+k.toFixed(2)+s+(x?'x':'');
@@ -14,7 +14,7 @@ function lights(s){const m=new Map,snow=s.weather[2],put=(q,w,sn)=>{if(w<.012)re
  const g0=STN[s.timeTo],sn1=s.weatherTo==2?1:0;PRE=[{id:lid_(...g0,sn1),d:g0[0],k:g0[1],n:g0[2],s:sn1}]}
 /* a sprite: where it sits, how to draw it, and its paintings by light */
 function sprite(key,b,draw){let s=SPR.get(key);if(!s)SPR.set(key,s={L:b[0],T:b[1],w:b[2],h:b[3],draw,c:{}});s.seen=TICK;return s}
-function paint(s,L,out){const id=L.id+(out?'x':''),c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(s.w*RES));c.height=Math.max(1,Math.ceil(s.h*RES));const keep=g,o=OUT;g=c.getContext('2d');g._k=RES;g.setTransform(RES,0,0,RES,-s.L*RES,-s.T*RES);setLight(L.d,L.k,L.n,L.s);OUT=out?1:0;s.draw();g=keep;OUT=o;setLight(...LIVE);c.at=TICK;return s.c[id]=c}
+function paint(s,L,out){const id=L.id+(out?'x':''),c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(s.w*RES));c.height=Math.max(1,Math.ceil(s.h*RES));const keep=g,o=OUT;G(c.getContext('2d'));g._k=RES;g.setTransform(RES,0,0,RES,-s.L*RES,-s.T*RES);setLight(L.d,L.k,L.n,L.s);OUT=out?1:0;s.draw();G(keep);OUT=o;setLight(...LIVE);c.at=TICK;return s.c[id]=c}
 function layer(s,L,out){const id=L.id+(out?'x':''),c=s.c[id];if(c){c.at=TICK;return c}if(BUDGET<=0)return null;const t=performance.now(),p=paint(s,L,out);BUDGET-=performance.now()-t;return p}
 function blit(s,x=0,y=0,out=0,al=1){let base=0,any=0;for(const L of MIXL){const c=layer(s,L,out);if(!c)continue;const a=base?L.w/(base+L.w):1;base+=L.w;any=1;if(a*al<1)g.globalAlpha=a*al;g.drawImage(c,s.L+x,s.T+y,c.width/RES,c.height/RES);if(a*al<1)g.globalAlpha=1}
  if(!any){let c=null;for(const k in s.c)if(!c||s.c[k].at>c.at)c=s.c[k];c=c||paint(s,MIXL[0],out);if(al<1)g.globalAlpha=al;g.drawImage(c,s.L+x,s.T+y,c.width/RES,c.height/RES);g.globalAlpha=1}}
@@ -22,15 +22,15 @@ function tidy(){for(const s of SPR.values()){if(s.seen>TICK-3)for(const L of PRE
 /* signs, bulbs and fidgets: a little cel each, repainted in turn */
 let NTH=0;
 function extent(p){if(p.idle){const[a,b]=iso(...p.idle);p.k=NTH++;return p.lb=[a-34,b-88,68,96]}
- const c=document.createElement('canvas'),q=.4,b=[p.sb[0]-50,p.sb[1]-50,p.sb[2]+50,p.sb[3]+20];c.width=Math.ceil((b[2]-b[0])*q);c.height=Math.ceil((b[3]-b[1])*q);const keep=g,o=OUT;g=c.getContext('2d',{willReadFrequently:true});g._k=q;OUT=0;g.setTransform(q,0,0,q,-b[0]*q,-b[1]*q);const was=[CHILL,MUSIC,ROCK];ROCK={phase:0,t:0,y:0};for(const v of[0,1])for(CHILL=0;CHILL<2;CHILL++){MUSIC=v*9;setLight(1-v,0,v,0);for(let i=0;i<6;i++)p.live(i*1.37+.3)}[CHILL,MUSIC,ROCK]=was;setLight(...LIVE);OUT=o;g=keep;
+ const c=document.createElement('canvas'),q=.4,b=[p.sb[0]-50,p.sb[1]-50,p.sb[2]+50,p.sb[3]+20];c.width=Math.ceil((b[2]-b[0])*q);c.height=Math.ceil((b[3]-b[1])*q);const keep=g,o=OUT;G(c.getContext('2d',{willReadFrequently:true}));g._k=q;OUT=0;g.setTransform(q,0,0,q,-b[0]*q,-b[1]*q);const was=[CHILL,MUSIC,ROCK];ROCK={phase:0,t:0,y:0};for(const v of[0,1])for(CHILL=0;CHILL<2;CHILL++){MUSIC=v*9;setLight(1-v,0,v,0);for(let i=0;i<6;i++)p.live(i*1.37+.3)}[CHILL,MUSIC,ROCK]=was;setLight(...LIVE);OUT=o;G(keep);
  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let x0=1e9,y0=1e9,x1=-1,y1=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(d[(y*c.width+x)*4+3]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}p.k=NTH++;return p.lb=x1<0?0:[b[0]+x0/q-8,b[1]+y0/q-8,(x1-x0)/q+18,(y1-y0)/q+18]}
 function cel(p,t,x,y,out){if(p.id==='L.rocket'&&ROCK.phase){g.save();g.translate(x,y);p.live(t);g.restore();return}if(p.lb===undefined){if(BUDGET<=0){g.save();g.translate(x,y);p.live(t);g.restore();return}const q=performance.now();extent(p);BUDGET-=performance.now()-q}const b=p.lb;if(!b)return;const key=out?'lx':'lc',c=p[key]||(p[key]=document.createElement('canvas'));
- if(c.res!==RES||(TICK+p.k)%4==0&&c.tick!==TICK){const w=Math.ceil(b[2]*RES),h=Math.ceil(b[3]*RES);if(c.res!==RES){c.width=w;c.height=h;c.res=RES}c.tick=TICK;const keep=g;g=c.getContext('2d');g._k=RES;OUT=out?1:0;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);g.setTransform(RES,0,0,RES,-b[0]*RES,-b[1]*RES);p.live(t);g=keep;OUT=0}
+ if(c.res!==RES||(TICK+p.k)%4==0&&c.tick!==TICK){const w=Math.ceil(b[2]*RES),h=Math.ceil(b[3]*RES);if(c.res!==RES){c.width=w;c.height=h;c.res=RES}c.tick=TICK;const keep=g;G(c.getContext('2d'));g._k=RES;OUT=out?1:0;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);g.setTransform(RES,0,0,RES,-b[0]*RES,-b[1]*RES);p.live(t);G(keep);OUT=0}
  g.drawImage(c,b[0]+x,b[1]+y,c.width/RES,c.height/RES)}
 /* things that move are painted once per pose into a strip */
 function pose(o,key,n,f,b,x,y,draw){const st=o.st||(o.st={c:document.createElement('canvas')}),w=Math.ceil(b[2]*RES),h=Math.ceil(b[3]*RES);
  if(st.key!==key||st.res!==RES||st.ep!==EPM&&(TICK+o.id)%6==0){st.key=key;st.res=RES;st.ep=EPM;st.c.width=w*n;st.c.height=h;st.d=[]}
- if(!st.d[f]){st.d[f]=1;const keep=g;g=st.c.getContext('2d');g._k=RES;g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(f*w,0,w,h);g.clip();g.setTransform(RES,0,0,RES,f*w-b[0]*RES,-b[1]*RES);draw();g.restore();g=keep}
+ if(!st.d[f]){st.d[f]=1;const keep=g;G(st.c.getContext('2d'));g._k=RES;g.save();g.setTransform(1,0,0,1,0,0);g.beginPath();g.rect(f*w,0,w,h);g.clip();g.setTransform(RES,0,0,RES,f*w-b[0]*RES,-b[1]*RES);draw();g.restore();G(keep)}
  g.drawImage(st.c,f*w,0,w,h,x+b[0],y+b[1],w/RES,h/RES)}
 
 /* ======================================================================
@@ -47,7 +47,7 @@ function raise(I,name){const t=TPL[name];I.name=name;I.t=t;I.k=t.k;const slot=t.
  const m=hull0(t),n=at(m);I.main=n;n.site=1;n.h+=40;n.sb=[n.sb[0]-20,n.sb[1]-70,n.sb[2]+20,n.sb[3]+14];I.nodes.push({I,dirt:1,flat:1,x0:I.x,y0:Y-148,x1:I.x+slot,y1:Y,z0:0,h:1,sb:bounds({x0:I.x,y0:Y-148,x1:I.x+slot,y1:Y,h:1})},n);
  const cx=n.x0+6,cy=n.y0-9,cr={I,crane:1,x0:cx-4,y0:cy-4,x1:cx+4,y1:cy+4,z0:0,h:m.h+90,cx,cy,wx:120};cr.sb=bounds(cr);I.cr=cr;I.nodes.push(cr)}
 /* anything without a flat roof goes up inside a cage of scaffolding */
-const DECKED={slab:1,flats:1,brick:1,news:1,store:1,fire:1,school:1,rows:1};
+let DECKED={slab:1,flats:1,brick:1,news:1,store:1,fire:1,school:1,rows:1};
 function drawCaged(n){const I=n.I,m=n.p,H=m.h,z=Math.max(2,H*easeIO(I.p)),x0=m.x0-3,y0=m.y0-3,x1=m.x1+3,y1=m.y1+3,s=C(BRASS,.95),sd=C(BRASS,.6),top=Math.min(H+6,z+16),B=iso(x0,y0),L=iso(x0,y1),Rr=iso(x1,y0);
  g.save();g.translate(I.ox,I.oy);g.scale(I.k,I.k);if(I.fall)g.translate(Math.sin(T*46)*1.1,0);
  const nx=Math.max(2,Math.round((x1-x0)/30)),ny=Math.max(2,Math.round((y1-y0)/30)),wall=(a,b,c,d,k,col)=>{for(let i=0;i<=k;i++){const u=i/k,p=a+(c-a)*u,q=b+(d-b)*u;line3([[p,q,0],[p,q,top]],col,1.3)}for(let h=18;h<top;h+=18)line3([[a,b,h],[c,d,h]],col,1.1)};
@@ -72,7 +72,7 @@ function jib(n,z){const I=n.I,q=1.05+Math.sin(T*.55+I.id)*.8,c=Math.cos(q),s=Mat
  const r=62+Math.sin(T*.8+I.id*2)*26,h=P(r),drop=z*(1-I.p*.72)*(.55+.12*Math.sin(T*.9)),e=[h[0]+Math.sin(T*1.7)*2.4,h[1]+Math.max(16,drop)];ln([h,e],C(INK,.8),1);if(I.fall)Ci(e[0]+Math.sin(T*3.4)*16,e[1]+5,7.5,C('#33454A',.95));else{ln([[e[0]-13,e[1]+8],[e[0],e[1]],[e[0]+13,e[1]+8]],C(INK,.8),.8);R(e[0]-17,e[1]+7,34,4.4,C(RUST,.95))}Ci(P(0,22)[0],P(0,22)[1],2,Math.sin(T*4)>0?'#ff6b4a':C(RUST,1))}
 
 /* one part of a lot: its painting, then whatever moves on it */
-function part(p,x,y,out){if(p.tree!=null){const s=sprite('T'+p.tree%20+'.'+SEASON,[-34,-72,70,80],()=>tree(p.tree%20,SEASON)),[a,b]=iso(p.tx,p.ty);sway(s,a+x,b+y,p.tx+x);return}
+function part(p,x,y,out){if(p.tree!=null){const s=sprite('T'+p.tree%20+'.'+SEASON,[-34,-72,70,80],()=>KIT.tree(p.tree%20,SEASON)),[a,b]=iso(p.tx,p.ty);sway(s,a+x,b+y,p.tx+x);return}
  if(p.draw)blit(sprite(p.key||(p.key=cur0(p)),[p.sb[0]-10,p.sb[1]-6,p.sb[2]-p.sb[0]+20,p.sb[3]-p.sb[1]+12],p.draw),x,y,out);if(p.live)cel(p,T,x,y,out)}
 let KEYN=0;const cur0=p=>'P'+(KEYN++)+p.id;
 function sway(s,x,y,ph){if(still){blit(s,x,y);return}g.save();g.translate(x,y);g.transform(1,0,Math.sin(T*1.1+ph*.03+y*.02)*.03*(1+WIND)+Math.sin(T*2.7+ph)*.012,1,0,0);blit(s);g.restore()}
@@ -80,10 +80,10 @@ let WIND=0;
 function drawNode(n){if(n.site)return drawSite(n);if(n.crane)return drawCrane(n);if(n.dirt)return dirt(n);
  if(n.p){const I=n.I;if(I.k!==1||I.sq||I.sk){g.save();g.translate(I.ox,I.oy);g.scale(I.k,I.k);if((I.sq||I.sk)&&!n.flat){const[a,b]=iso(I.t.ax+I.t.w/2,I.t.ay-20);g.translate(a,b);g.transform(1-I.sq*.4,0,-(I.sk||0),1+I.sq,0,0);g.translate(-a,-b)}part(n.p,0,0,I.out);g.restore()}else part(n.p,I.ox,I.oy,I.out);return}
  const[a,b]=n.kind?iso(n.px,n.py):[0,0];
- if(n.kind=='lamp'){if(n.extra&&!S.extraLamps){blit(sprite('post',[-20,-40,40,46],()=>{Ci(0,0,4,C(INK,.8),2);R(-1.4,-20,2.8,20,C(T0,.85),1);Ci(0,-21,3,C(BRASS,.95))}),a,b);return}blit(sprite('lamp',[-34,-86,68,92],lamp),a,b,dimAt(a));return}
- if(n.kind=='tree'){sway(sprite('T'+n.tree+'.'+SEASON,[-34,-72,70,80],()=>tree(n.tree,SEASON)),a,b,n.px);return}
- if(n.kind=='prop'){blit(sprite(n.prop,[-34,-54,68,72],()=>prop[n.prop]()),a,b);return}
- if(n.kind=='signal'){const t=signal(n.t),st=t.sig==n.d?(t.left<1.2?1:2):0,wk=t.sig=='W'||t.sig=='w'?1:0,o=dimAt(a);blit(sprite('sig'+st+wk,[-18,-76,36,82],()=>{ln([[0,0],[0,-54]],C(INK,.8),2.6);R(-5,-60,10,25,C(BRASS,.9),2.4);['#ff4a35','#ffcf4a','#4fe08a'].forEach((c,i)=>{const on=i==st&&!OUT;if(on)glow(c,10);Ci(0,-55.4+i*7.6,2.7,on?c:'#3a3322');dark()});R(-5,-33,10,8,C(INK,1),1.5);Ci(0,-29,2,OUT?'#3a3322':wk?'#f4fff0':'#e0523a')}),a,b,o);return}
+ if(n.kind=='lamp'){if(n.extra&&!S.extraLamps){blit(sprite('post',[-20,-40,40,46],()=>{Ci(0,0,4,C(INK,.8),2);KIT.post()}),a,b);return}blit(sprite('lamp',[-34,-86,68,92],()=>KIT.lamp()),a,b,dimAt(a));return}
+ if(n.kind=='tree'){sway(sprite('T'+n.tree+'.'+SEASON,[-34,-72,70,80],()=>KIT.tree(n.tree,SEASON)),a,b,n.px);return}
+ if(n.kind=='prop'){blit(sprite(n.prop,[-34,-54,68,72],()=>KIT.prop[n.prop]()),a,b);return}
+ if(n.kind=='signal'){const t=signal(n.t),st=t.sig==n.d?(t.left<1.2?1:2):0,wk=t.sig=='W'||t.sig=='w'?1:0,o=dimAt(a);blit(sprite('sig'+st+wk,[-18,-76,36,82],()=>KIT.signal(st,wk)),a,b,o);return}
  n.live(T)}
 function dirt(n){lawn(n.x0+2,n.y0+2,n.x1-2,n.y1,'#C2A878');for(let i=0;i<9;i++){const[a,b]=iso(n.x0+12+hash(i,n.x0)*(n.x1-n.x0-24),n.y0+12+hash(i,n.y0)*(n.y1-n.y0-24));Ci(a,b,9+hash(i,3)*12,C('#AD9264',1),5+hash(i,4)*5)}
  for(const[a,b,c,d]of[[n.x0+3,n.y1-1,n.x1-3,n.y1-1],[n.x1-2,n.y0+3,n.x1-2,n.y1-1]]){const L=Math.hypot(c-a,d-b),k=Math.round(L/13);for(let i=0;i<k;i++){const u=i/k,v=(i+.86)/k;p3([[a+(c-a)*u,b+(d-b)*u,0],[a+(c-a)*v,b+(d-b)*v,0],[a+(c-a)*v,b+(d-b)*v,11],[a+(c-a)*u,b+(d-b)*u,11]],C(i%2?ORNG:CREAM,b==d?LY+.1:LX+.1))}}}

@@ -8842,18 +8842,33 @@
     ctx.fillStyle = BRASS;
     ctx.fillRect(L, GROUND_Y + 9, R - L, 2);
   }
-  /* ---------------- 1958 from above ------------------------------------
-     The Atomic Age is drawn as an isometric town by js/isocity.js. This
-     simulation still decides everything; isoState() tells the drawing
-     what is true this frame. If that file is missing or throws, the
-     side-on city below simply carries on. */
+  /* ---------------- the town from above --------------------------------
+     Every age is drawn as an isometric town by js/isocity.js; 1958 is
+     built in, the others are kits in js/iso/ fetched when first asked
+     for. This simulation still decides everything; isoState() tells the
+     drawing what is true this frame. If a file is missing or throws,
+     that age falls back to the side-on city below. */
 
-  var isoFailed = false, isoReady = false, isoClock = 0;
+  var isoBad = {}, isoAsked = {}, isoEra = '', isoClock = 0;
+  var ISO_PATIENCE = 2500;                        // ms of bare ground before the old view steps in
   var ISO_HOURS = [0, 6, 9.5, 12, 15.5, 18.7, 20.5, 22.5, 24];
   var isoS = { weather: weatherLevel, time: timeLevel };
 
   function isoOn() {
-    return STYLE === 'atompunk' && !isoFailed && !!window.MUNICITRON_ISO;
+    var iso = window.MUNICITRON_ISO;
+    if (!iso || isoBad[STYLE]) return false;
+    if (iso.has(STYLE)) return true;
+    if (!isoAsked[STYLE]) fetchAge(STYLE);
+    return performance.now() - isoAsked[STYLE] < ISO_PATIENCE;
+  }
+
+  function fetchAge(id) {
+    isoAsked[id] = performance.now() || 1;
+    var el = document.createElement('script');
+    el.src = 'js/iso/' + id + '.js';
+    el.onload = function () { if (!window.MUNICITRON_ISO.has(id)) isoBad[id] = true; };
+    el.onerror = function () { isoBad[id] = true; };
+    document.head.appendChild(el);
   }
 
   function isoState() {
@@ -8881,17 +8896,23 @@
   }
 
   function drawIso() {
-    var dt = isoReady ? Math.max(0, Math.min(0.1, effT - isoClock)) : 0;
+    if (!window.MUNICITRON_ISO.has(STYLE)) {      // its drawings are still on the wire
+      ctx.fillStyle = rgbStr(mixRgb(hexToRgb(THEMES[STYLE].ground), CREAMHI_RGB, 0.25));
+      ctx.fillRect(-80, GROUND_Y - VIEW_H, VIEW_W + 160, VIEW_H);
+      return;
+    }
+    var ready = isoEra === STYLE;
+    var dt = ready ? Math.max(0, Math.min(0.1, effT - isoClock)) : 0;
     isoClock = effT;
     try {
       var s = isoState();
-      if (!isoReady) {
-        window.MUNICITRON_ISO.plan({ seed: seed, harbor: harbor, river: river, city: city, order: isoOrder }, s);
-        isoReady = true;
+      if (!ready) {
+        window.MUNICITRON_ISO.plan({ era: STYLE, seed: seed, harbor: harbor, river: river, city: city, order: isoOrder }, s);
+        isoEra = STYLE;
       }
       window.MUNICITRON_ISO.draw(ctx, s, dt);
     } catch (e) {
-      isoFailed = true;                           // the old view takes over next frame
+      isoBad[STYLE] = true; isoEra = '';          // the old view takes over next frame
       if (window.console) console.error(e);
     }
   }

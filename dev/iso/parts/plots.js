@@ -1,5 +1,5 @@
 /* ---- trees through the year: 0 summer, 1 autumn, 2 bare, 3 in blossom ---- */
-function tree(v,se=0){const conifer=v%5==4,sets=[['#2F8F78','#4FA98A','#1F7563','#5FB08E'],['#E08A4A','#D9A33A','#C9502F','#E8B45A'],['#2F8F78','#4FA98A','#1F7563','#5FB08E'],['#4FA98A','#F2A0B4','#5FB08E','#F6C3CC']],c=sets[se][v%4],bark=C('#6B4A33',.85);
+function tree0(v,se=0){const conifer=v%5==4,sets=[['#2F8F78','#4FA98A','#1F7563','#5FB08E'],['#E08A4A','#D9A33A','#C9502F','#E8B45A'],['#2F8F78','#4FA98A','#1F7563','#5FB08E'],['#4FA98A','#F2A0B4','#5FB08E','#F6C3CC']],c=sets[se][v%4],bark=C('#6B4A33',.85);
  if(conifer){ln([[0,0],[0,-20]],bark,4);const k=['#2F8F78','#1F7563'][v%2];fill('M0 -66Q13 -40 10 -20Q0 -10 -10 -20Q-13 -40 0 -66Z',C(k,.95,1,.55));fill('M0 -66Q13 -40 10 -20Q6 -15 1 -14.6Q6 -40 0 -66Z',C(k,.55,1,.2));return}
  ln([[0,0],[0,-20]],bark,4);ln([[0,-13],[6,-22]],bark,2.4);
  if(se==2){g.lineCap='round';for(const[a,b,x,y,w]of[[0,-18,-9,-34,2.2],[0,-18,10,-36,2.2],[0,-20,1,-44,2.4],[-5,-27,-14,-30,1.3],[-6,-29,-5,-41,1.3],[6,-28,15,-30,1.3],[5,-28,6,-42,1.2],[1,-34,-4,-48,1.1],[1,-34,7,-49,1.1]])ln([[a,b],[x,y]],bark,w);g.lineCap='butt';if(LS.s>.4)for(const[x,y,r]of[[-10,-34,4],[9,-37,4.6],[1,-46,4],[-13,-30,3],[14,-31,3]])Ci(x,y,r,C('#FFFFFF',1,.85),r*.5);return}
