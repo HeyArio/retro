@@ -72,12 +72,17 @@
   var VIEW_H = 600;
   var GROUND_Y = 552;
   var SKY_K = 1;                                  // GROUND_Y / 552
+  var BAND = 48;                                  // the caption band under the city
+  var TEXT_K = 1;                                 // captions grow where the canvas is small (phones)
 
   document.addEventListener('municitron:viewport', function (e) {
     var h = e.detail && e.detail.h;
-    if (!h || h === VIEW_H) return;
+    var k = (e.detail && e.detail.text) || 1;
+    if (!h || (h === VIEW_H && k === TEXT_K)) return;
     VIEW_H = h;
-    GROUND_Y = VIEW_H - 48;
+    TEXT_K = k;
+    BAND = k > 1 ? Math.round(40 * k) : 48;       // enlarged, the two captions take a line each
+    GROUND_Y = VIEW_H - BAND;
     SKY_K = GROUND_Y / 552;
     if (typeof onViewportChange === 'function') onViewportChange();
   });
@@ -3084,6 +3089,26 @@
     new ResizeObserver(requestMeasure).observe(document.documentElement);
   }
 
+  // a caption at the phone's size, squeezed to the plate if it runs long
+  function fitCaption(text, x, y) {
+    var room = VIEW_W - x * 2, w = ctx.measureText(text).width * TEXT_K;
+    var k = Math.min(1, room / w) * TEXT_K;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  // a title card drawn larger about its center, where the canvas is small
+  function enlargeCard(halfW) {
+    var k = Math.min(TEXT_K, VIEW_W / 2 / halfW);
+    if (k <= 1) return;
+    ctx.translate(VIEW_W / 2, VIEW_H / 2);
+    ctx.scale(k, k);
+    ctx.translate(-VIEW_W / 2, -VIEW_H / 2);
+  }
+
   function fitBackingStore() {
     var rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
@@ -5462,6 +5487,8 @@
       }
     }
 
+    ctx.save();
+    if (TEXT_K > 1) { ctx.translate(0, 210 * TEXT_K / 3); ctx.scale(TEXT_K * 0.8, TEXT_K * 0.8); }   // under the ERA plate
     ctx.font = '600 14px Jost, Futura, sans-serif';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
     if (reducedMotion.matches || Math.sin(effT * 4) > -0.4) {
@@ -5471,6 +5498,7 @@
     ctx.fillStyle = CREAM_HI;
     ctx.fillText('KNAZ-TV · MUNICIPAL TELECAST', 44, 37);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.restore();
   }
 
   /* ---------------- the fire brigade ----------------------------------- */
@@ -5573,6 +5601,8 @@
       ctx.fillStyle = bars[i];
       ctx.fillRect(i * bw, 0, bw + 1, VIEW_H);
     }
+    ctx.save();
+    enlargeCard(330);
     ctx.strokeStyle = CREAM_HI;                   // crosshair + circle
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -5587,6 +5617,7 @@
     ctx.fillText('NAZARBAN INSTRUMENT WORKS', VIEW_W / 2, VIEW_H / 2 - 190);
     ctx.font = '600 15px Jost, Futura, sans-serif';
     ctx.fillText('TEST PATTERN PT-1 · MODEL M-58', VIEW_W / 2, VIEW_H / 2 + 208);
+    ctx.restore();
     ctx.textAlign = 'left';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.globalAlpha = 1;
@@ -6623,7 +6654,7 @@
     } else if (s === 'clockpunk') {
       styleVignette('rgba(20,20,32,0.4)');
     } else if (s === 'artdeco' || s === 'decopunk') {
-      var m = 12, low = isoOn() ? VIEW_H - 48 : VIEW_H;       // from above, the frame ends at the caption band
+      var m = 12, low = isoOn() ? VIEW_H - BAND : VIEW_H;       // from above, the frame ends at the caption band
       ctx.strokeStyle = glowRGBA(BRASS, s === 'decopunk' ? 0.6 : 0.45); ctx.lineWidth = 3;
       ctx.strokeRect(m, m, VIEW_W - m * 2, low - m * 2);
       ctx.lineWidth = 1.2; ctx.strokeRect(m + 6, m + 6, VIEW_W - (m + 6) * 2, VIEH(low, m));
@@ -7673,6 +7704,8 @@
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     var cx = VIEW_W / 2, cy = VIEW_H / 2;
     var sweep = 1 - Math.max(0, Math.min(1, newsreelCard / 1.5));
+    ctx.save();
+    enlargeCard(330);
     ctx.strokeStyle = 'rgba(242,233,210,0.16)';    // the leader's reticle
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.stroke();
@@ -7704,6 +7737,7 @@
     ctx.font = '600 12px Jost, Futura, sans-serif';
     ctx.fillStyle = 'rgba(242,233,210,0.45)';
     ctx.fillText('REEL Nº ' + seed.toString(16).toUpperCase() + ' · SHOWN IN ALL AGES', cx, cy + 78);
+    ctx.restore();
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = 1;
@@ -9491,7 +9525,9 @@
     if ('letterSpacing' in ctx) ctx.letterSpacing = eLS;
     ctx.textBaseline = 'middle';
     ctx.fillStyle = plateColor;
-    ctx.fillText(eP + CITY_NAME, plateX, bandMid);
+    if (TEXT_K > 1) plateX = 12 * TEXT_K;
+    if (TEXT_K > 1) fitCaption(eP + CITY_NAME, plateX, bandMid - 9 * TEXT_K);
+    else ctx.fillText(eP + CITY_NAME, plateX, bandMid);
     ctx.shadowBlur = 0;
 
     // the municipal bulletin wire, right-aligned, fading in and out
@@ -9502,9 +9538,10 @@
       ctx.globalAlpha = Math.max(0, fade) * 0.9;
       if (eGlow) { ctx.shadowBlur = 5; ctx.shadowColor = eGlow; }
       ctx.font = eBF;
-      ctx.textAlign = 'right';
+      ctx.textAlign = TEXT_K > 1 ? 'left' : 'right';
       ctx.fillStyle = plateColor;
-      ctx.fillText(eS + bulletin.current, LAND_R < VIEW_W && !iso ? LAND_R - 22 : VIEW_W - 22, bandMid);
+      if (TEXT_K > 1) fitCaption(eS + bulletin.current, plateX, bandMid + 9 * TEXT_K);
+      else ctx.fillText(eS + bulletin.current, LAND_R < VIEW_W && !iso ? LAND_R - 22 : VIEW_W - 22, bandMid);
       ctx.shadowBlur = 0;
       ctx.textAlign = 'left';
       ctx.globalAlpha = 1;

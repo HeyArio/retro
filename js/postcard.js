@@ -55,6 +55,9 @@
     } else {                                      // too tall: keep the bottom
       srcH = srcW / want;
       sy = sim.height - srcH;
+      // a phone's city stands taller than the print: frame its skyline,
+      // not the caption band
+      if (document.documentElement.classList.contains('phone')) sy = Math.min(sy, sim.height * 0.12);
     }
     c.drawImage(sim, sx, sy, srcW, srcH, px, py, pw, ph);
     c.strokeStyle = '#16332F';

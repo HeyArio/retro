@@ -902,12 +902,92 @@
 
   var PANEL_H = 374;                             // console 300 + auxiliary rail 74
   var simEl = document.querySelector('.sim');
-  var lastSimH = 600;
+  var consoleEl = document.querySelector('.console');
+  var railEl = document.querySelector('.auxiliary');
+  var plateEl = document.querySelector('.center-stack');
+  var root = document.documentElement;
+  var coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : { matches: false };
+  var lastSimH = 600, lastText = 1;
+
+  // which cabinet the screen calls for; '' is the desk console
+  function formFor(w, h) {
+    if (coarse.matches && w > h && h <= 500 && w >= 560) return 'side';
+    if (w <= 560 || (w <= 700 && h > w)) return 'tall';
+    if (coarse.matches && w <= 1100 && h > w) return 'wide';
+    return '';
+  }
+
+  // the machine is still one drawing scaled to the screen — the portable
+  // cabinet (css/phone.css) is just a narrower drawing
+  function setSim(simH, text) {                  // both in the city's own 1600-wide space
+    if (simH === lastSimH && text === lastText) return;
+    lastSimH = simH;
+    lastText = text;
+    document.dispatchEvent(new CustomEvent('municitron:viewport', { detail: { h: simH, text: text } }));
+  }
+
+  function fitPortable(form, w, h) {
+    root.classList.add('phone');
+    root.setAttribute('data-form', form);
+    root.removeAttribute('data-short');
+    var rackW = form === 'wide' ? 820 : 400;
+    var scale = form === 'side' ? Math.max(0.8, Math.min(1.1, w * 0.46 / 400)) : w / rackW;
+    var W = w / scale, H = Math.ceil(h / scale) + 1;   // no hairline at the edges
+    var simW = W, simH = H;
+    machine.style.width = W + 'px';
+    machine.style.height = H + 'px';
+    if (form === 'side') {
+      simW = W - 400;
+      machine.style.setProperty('--k', 0.86);
+      root.setAttribute('data-short', '');
+    } else {
+      // the dials draw in a little before the city gives up its share; if
+      // the screen is still too short, the name plate waits below the fold
+      var sizes = form === 'wide' ? [0.94] : [0.94, 0.88, 0.82];
+      var rail = railEl.offsetHeight, rack = 0;
+      var racked = function (share, measure) {
+        for (var i = 0; i < sizes.length; i++) {
+          machine.style.setProperty('--k', sizes[i]);
+          rack = measure();
+          if (H - rail - rack >= H * share) return true;
+        }
+        return false;
+      };
+      consoleEl.style.flex = 'none';
+      if (!racked(0.32, function () { return consoleEl.offsetHeight; })) {
+        root.setAttribute('data-short', '');
+        racked(0.38, function () { return plateEl.offsetTop + 14; });
+      }
+      consoleEl.style.flex = '';
+      simH = Math.max(H * 0.33, Math.min(H - rail - rack, simW * 1.1));
+    }
+    simEl.style.height = simH + 'px';
+    machine.style.transform = 'scale(' + scale + ')';
+
+    // the postcard overlay: the card fills the width, the shade the screen
+    var os = Math.min((w - 20) / 860, (h - 20) / 730);
+    overlay.style.width = w / os + 'px';
+    overlay.style.height = h / os + 'px';
+    overlay.style.margin = -h / os / 2 + 'px 0 0 ' + -w / os / 2 + 'px';
+    overlay.style.transform = 'scale(' + os + ')';
+
+    var css = simW * scale;                      // captions come out near 13px on the glass
+    setSim(Math.round(simH * 1600 / simW), Math.max(1, Math.round(13 / 15 * 1600 / css * 20) / 20));
+  }
 
   function fit() {
     var w = window.innerWidth || document.documentElement.clientWidth;
     var h = window.innerHeight || document.documentElement.clientHeight;
     if (!w || !h) { requestAnimationFrame(fit); return; }
+    var form = formFor(w, h);
+    if (form) { fitPortable(form, w, h); return; }
+    if (root.classList.contains('phone')) {      // back to the desk
+      root.classList.remove('phone');
+      root.removeAttribute('data-form');
+      root.removeAttribute('data-short');
+      machine.style.width = '';
+      overlay.style.width = overlay.style.height = overlay.style.margin = '';
+    }
     var scale = w / 1600;
     var simH = h / scale - PANEL_H;              // logical px left for the city
     if (simH < 320) {                            // ultra-wide: fall back to height fit
@@ -919,10 +999,7 @@
     if (simEl) simEl.style.height = simH + 'px';
     machine.style.transform = 'scale(' + scale + ')';
     overlay.style.transform = 'scale(' + scale + ')';
-    if (simH !== lastSimH) {
-      lastSimH = simH;
-      document.dispatchEvent(new CustomEvent('municitron:viewport', { detail: { h: simH } }));
-    }
+    setSim(simH, 1);
   }
 
   window.addEventListener('resize', fit);

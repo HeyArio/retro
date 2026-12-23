@@ -1,0 +1,179 @@
+/* ==========================================================================
+   MUNICITRON M-58 — the portable cabinet
+   The same dials, knobs and plates as css/styles.css, re-racked for hands:
+   the city on top, the dials below it, and the auxiliary rail as a strip
+   that swipes. Every rule here hangs off <html class="phone">, which
+   js/municitron.js sets only on phones, upright tablets and very narrow
+   windows — a desktop screen never sees any of it.
+
+   data-form: tall  a phone held upright          (rack 400 wide)
+              side  a phone on its side           (city left, rack right)
+              wide  a tablet held upright         (rack 820 wide)
+   --k        how large the big dials are drawn (set by the console's fit())
+   ========================================================================== */
+
+.phone, .phone body { overscroll-behavior: none; }
+.phone .machine { --k: 1; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+.phone[data-form="tall"] .machine { width: 400px; }
+.phone[data-form="wide"] .machine { width: 820px; }
+.phone .sim { flex: none; overflow: hidden; }
+
+/* quick taps are taps, never a double-tap zoom */
+.phone .control, .phone .aux-unit, .phone .hatch-close, .phone .postcard-dismiss { touch-action: manipulation; }
+.phone .machine { user-select: none; -webkit-user-select: none; }
+
+/* ---- the rack ---- */
+
+.phone .console {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  align-content: flex-start;
+  justify-content: space-evenly;
+  gap: 10px 0;
+  padding: 8px 8px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.phone .console::-webkit-scrollbar { display: none; }
+
+/* order: plate, weather + growth, then time, census and transmit */
+.phone .center-stack { order: 0; }
+.phone .console > .control:nth-child(1) { order: 1; }
+.phone .console > .control:nth-child(5) { order: 2; }
+.phone .console > .control:nth-child(2) { order: 3; }
+.phone .console > .control:nth-child(4) { order: 4; }
+.phone .console > .control:nth-child(6) { order: 5; }
+.phone .console-footer {
+  order: 9;
+  position: static;
+  flex: 0 0 100%;
+  font-size: 10px;
+  padding: 4px 0 2px;
+}
+.phone[data-short] .center-stack { order: 8; }
+
+/* the plate and the coin mechanism share one shelf */
+.phone .center-stack {
+  flex: 0 0 100%;
+  position: relative;
+  display: grid;
+  grid-template-columns: 264px 92px;
+  justify-content: center;
+  gap: 6px 14px;
+}
+.phone .nameplate { height: 62px; grid-column: 1; grid-row: 1; }
+.phone .nameplate .screw { transform: scale(0.8); }
+.phone .nameplate .screw-tl, .phone .nameplate .screw-tr { top: 4px; }
+.phone .nameplate .screw-bl, .phone .nameplate .screw-br { bottom: 4px; }
+.phone .nameplate .screw-tl, .phone .nameplate .screw-bl { left: 4px; }
+.phone .nameplate .screw-tr, .phone .nameplate .screw-br { right: 4px; }
+.phone .nameplate-title { font-size: 26px; letter-spacing: 6px; margin-left: 6px; line-height: 1.1; }
+.phone .nameplate-sub { letter-spacing: 1.2px; margin-left: 1.2px; }
+.phone .coin-mech { display: contents; }
+.phone .coin-plate { grid-column: 2; grid-row: 1 / span 2; height: 100%; }
+.phone .coin-caption-plate { grid-column: 1; grid-row: 2; width: 264px; height: 26px; font-size: 10px; letter-spacing: 1.3px; }
+
+/* the big dials keep their drawing and shrink as a piece */
+.phone .weather-area, .phone .time-area, .phone .gauge-bezel,
+.phone .lever-area, .phone .button-collar { transform: scale(var(--k)); }
+.phone .weather-area  { margin: calc(148px * (var(--k) - 1) / 2) calc(236px * (var(--k) - 1) / 2); }
+.phone .time-area     { width: 112px; margin: calc(148px * (var(--k) - 1) / 2) calc(112px * (var(--k) - 1) / 2); }
+.phone .time-area .knob-bezel { left: 1px; }
+.phone .gauge-bezel   { margin: calc(158px * (var(--k) - 1) / 2); }
+.phone .lever-area    { margin: calc(148px * (var(--k) - 1) / 2) calc(138px * (var(--k) - 1) / 2); }
+.phone .button-collar { width: 106px; height: 106px; margin: calc(106px * (var(--k) - 1) / 2); }
+
+/* legends large enough to read at arm's length */
+.phone .control { gap: 4px; }
+.phone .control-name, .phone .control-readout { line-height: 1.2; }
+.phone .control-name    { font-size: 13px; letter-spacing: 2.4px; }
+.phone .control-readout { font-size: 12px; letter-spacing: 1.6px; }
+.phone .knob-label, .phone .lever-label { font-size: 13px; letter-spacing: 1px; }
+.phone .pos-clear  { left: -4px; width: 58px; }
+.phone .pos-rain   { left: 48px; width: 58px; }
+.phone .pos-snow   { right: 54px; width: 58px; }
+.phone .pos-aurora { right: -10px; width: 64px; }
+.phone .gauge-title { top: 38px; letter-spacing: 1px; }
+.phone .lamp-unit span  { font-size: 11px; letter-spacing: 1px; }
+.phone .lamp-row        { gap: 6px; margin-bottom: 0; }
+.phone .lamp-unit       { min-width: 52px; padding: 4px 0 2px; }
+.phone .console > .control:nth-child(6) .control-name { width: 110px; text-align: center; line-height: 1.2; }
+
+/* the lever: a thumb-sized grip, and a drag that never scrolls the rack */
+.phone .lever-handle { touch-action: none; }
+.phone .lever-handle::after { content: ''; position: absolute; inset: -14px -20px; }
+.phone .lever-label { padding: 12px 8px; margin: -12px -8px; }
+
+/* ---- the auxiliary rail: one strip, swiped sideways ---- */
+
+.phone .auxiliary {
+  height: auto;
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 9px 12px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.phone .auxiliary::-webkit-scrollbar { display: none; }
+.phone .auxiliary > * { flex: none; }
+.phone .aux-legend { align-self: center; font-size: 10px; letter-spacing: 1.4px; margin-right: 2px; color: rgba(232, 220, 192, 0.6); }
+.phone .aux-divider { align-self: center; height: 56px; }
+.phone .aux-unit { min-width: 75px; gap: 7px; }   /* the next one always shows its edge: swipe me */
+.phone .aux-unit > span { font-size: 11px; letter-spacing: 1px; }
+.phone .aux-push, .phone .aux-dial, .phone .aux-volume { width: 46px; height: 46px; }
+.phone .aux-dial-rotor::before, .phone .aux-volume-rotor::before { top: 4px; width: 3px; height: 14px; margin-left: -1.5px; }
+.phone .aux-switch { width: 44px; height: 46px; border-radius: 7px; }
+.phone .aux-switch i { width: 11px; height: 19px; margin-left: -5.5px; }
+.phone .aux-switch::after { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+.phone .aux-window { height: 46px; font-size: 13px; padding: 0 12px; }
+.phone .aux-hatchplate { width: 64px; height: 46px; padding: 0 8px; }
+.phone .aux-hatchplate .hp-screw { width: 7px; height: 7px; }
+.phone .aux-hatchplate .hp-slot { width: 20px; height: 3px; }
+
+/* ---- the ERA plate over the city ---- */
+
+.phone .artdir { top: 10px !important; left: 10px !important; padding: 4px 6px 4px 9px !important; }
+.phone .artdir > span { font-size: 12px !important; }
+.phone #style-select { height: 40px; font-size: 16px !important; letter-spacing: 0.5px !important; }
+
+/* ---- on its side: the city left, the rack right ---- */
+
+.phone[data-form="side"] .machine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.phone[data-form="side"] .sim { grid-column: 1; grid-row: 1 / span 2; }
+.phone[data-form="side"] .console { grid-column: 2; grid-row: 1; border-top: none; border-left: 3px solid var(--neon-cyan); }
+.phone[data-form="side"] .auxiliary { grid-column: 2; grid-row: 2; }
+
+/* ---- a tablet held upright: five dials abreast, the rail in rows ---- */
+
+.phone[data-form="wide"] .console { gap: 22px 0; padding: 18px 14px; align-content: center; }
+.phone[data-form="wide"] .auxiliary { flex-wrap: wrap; justify-content: center; gap: 14px 10px; padding: 14px 20px 16px; }
+.phone[data-form="wide"] .aux-legend, .phone[data-form="wide"] .aux-divider { display: none; }
+.phone[data-form="wide"] .aux-unit { min-width: 84px; }
+
+/* ---- the plates that open over the machine ---- */
+
+.phone .hatch-plate { width: calc(100vw - 20px); max-width: 430px; max-height: calc(100% - 20px); padding: 24px 20px 18px; -webkit-overflow-scrolling: touch; }
+.phone .album-plate { max-width: 720px; }
+.phone .hatch-sub, .phone .hatch-foot { font-size: 10.5px; letter-spacing: 1.2px; line-height: 1.5; }
+.phone .hatch-row dt { font-size: 11px; letter-spacing: 1.2px; }
+.phone .hatch-row dd { font-size: 13px; letter-spacing: 0.8px; }
+.phone .hatch-close { font-size: 13px; padding: 14px 24px; }
+.phone .album-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.phone .album-card figcaption { font-size: 10.5px; letter-spacing: 0.8px; }
+.phone .album-empty { font-size: 13px; letter-spacing: 1.2px; }
+
+.phone .postcard { gap: 48px; }
+.phone .postcard-dismiss { font-size: 32px; padding: 32px 64px; }
